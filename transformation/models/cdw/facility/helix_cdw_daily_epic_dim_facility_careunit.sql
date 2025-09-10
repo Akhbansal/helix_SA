@@ -1,0 +1,430 @@
+
+--Model to load incremental data from DIM_FACILITY_CAREUNIT 
+
+--if value of materialized is 'table ' it will be a full load else it is 'incremental'
+
+{{ log("Task Name..... :"~model.original_file_path, info=True) }}
+{{ log("Target table name..... :"~this, info=True) }}
+
+{{ config(
+    materialized='incremental',
+    alias='DIM_FACILITY_CAREUNIT ',
+    unique_key='NATIVE_KEY_ID',
+    pre_hook=["{{ get_materialization() }}",
+    "{{update_pre_data_load_task_run_stats(
+        source('helix_analytics_de_proj_stg', 'STG_CLARITY_DEPARTMENTDIM'),
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        var('where_clause_source_col_name')
+    )}}","{{ set_query_tagging() }}"],
+    post_hook=[
+    "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
+    "{{update_post_data_load_task_run_stats(
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        'COMPLETED',
+        'NA',
+        var('where_clause_source_col_name')
+    )}}"
+    ]
+)}}
+
+WITH bed_ranked AS (
+    SELECT
+        *,
+        ROW_NUMBER() OVER (
+            PARTITION BY BED_ID
+            ORDER BY BED_CSN_ID DESC
+        ) AS rn
+    FROM {{ ref('helix_stg_daily_epic_stg_clarity_bed') }}
+),
+
+CTE AS ( SELECT DISTINCT  
+    to_char(STG_CLARITY_DEPARTMENTDIM.DepartmentKey) AS NATIVE_KEY_ID,
+    CASE 
+        WHEN BEDEPICID = '*Unknown' THEN 'UNKNOWN'
+        WHEN BEDEPICID = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN BEDEPICID = '*Unspecified' THEN 'BLANK'
+        WHEN BEDEPICID = '*Deleted' THEN 'DELETED'
+        ELSE BEDEPICID
+    END AS NATIVE_BED_ID,
+
+    CASE 
+        WHEN BEDNAME = '*Unknown' THEN 'UNKNOWN'
+        WHEN BEDNAME = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN BEDNAME = '*Unspecified' THEN 'BLANK'
+        WHEN BEDNAME = '*Deleted' THEN 'DELETED'
+        ELSE BEDNAME
+    END AS BED_NAME,
+
+    CASE 
+        WHEN ISBED = 0 THEN 'N'
+        WHEN ISBED = 1 THEN 'Y'
+    END AS IS_BED_YN,
+
+    CASE
+        WHEN BEDINCENSUS = 0 THEN 'N'
+        WHEN BEDINCENSUS = 1 THEN 'Y'
+    END AS BED_IN_CENSUS_YN,
+
+    CASE
+        WHEN ROOMEPICID = '*Unknown' THEN 'UNKNOWN'
+        WHEN ROOMEPIcID = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN ROOMEPIcID = '*Unspecified' THEN 'BLANK'
+        WHEN ROOMEPIcID = '*Deleted' THEN 'DELETED'
+        ELSE ROOMEPIcID
+    END AS NATIVE_ROOM_ID,
+
+
+    CASE
+        WHEN ROOMNAME = '*Unknown' THEN 'UNKNOWN'
+        WHEN ROOMNAME = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN ROOMNAME = '*Unspecified' THEN 'BLANK'
+        WHEN ROOMNAME = '*Deleted' THEN 'DELETED'
+        ELSE ROOMNAME
+    END AS ROOM_NAME,
+
+    
+    CASE
+        WHEN ROOMGROUPNAME = '*Unknown' THEN 'UNKNOWN'
+        WHEN ROOMGROUPNAME = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN ROOMGROUPNAME = '*Unspecified' THEN 'BLANK'
+        WHEN ROOMGROUPNAME = '*Deleted' THEN 'DELETED'
+        ELSE ROOMGROUPNAME
+    END AS ROOM_GROUP_NAME,
+
+    CASE
+        WHEN ISROOM = 0 THEN 'N'
+        WHEN ISROOM = 1 THEN 'Y'
+    END AS IS_ROOM_YN,
+
+    CASE
+        WHEN ISROOMGROUP = 0 THEN 'N'
+        WHEN ISROOMGROUP = 1 THEN 'Y'
+    END AS IS_ROOM_GROUP_YN,
+
+    STG_CLARITY_DEPARTMENTDIM.DEPARTMENTEPICID AS NATIVE_DEPARTMENT_ID,
+
+    CASE
+        WHEN DEPARTMENTNAME = '*Unknown' THEN 'UNKNOWN'
+        WHEN DEPARTMENTNAME = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN DEPARTMENTNAME = '*Unspecified' THEN 'BLANK'
+        WHEN DEPARTMENTNAME = '*Deleted' THEN 'DELETED'
+        ELSE DEPARTMENTNAME
+    END AS DEPARTMENT_NAME,
+
+    CASE
+        WHEN DEPARTMENTEXTERNALNAME = '*Unknown' THEN 'UNKNOWN'
+        WHEN DEPARTMENTEXTERNALNAME = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN DEPARTMENTEXTERNALNAME = '*Unspecified' THEN 'BLANK'
+        WHEN DEPARTMENTEXTERNALNAME = '*Deleted' THEN 'DELETED'
+        ELSE DEPARTMENTEXTERNALNAME
+    END AS DEPARTMENT_EXTERNAL_NAME,
+
+    CASE
+        WHEN DEPARTMENTABBREVIATION = '*Unknown' THEN 'UNKNOWN'
+        WHEN DEPARTMENTABBREVIATION = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN DEPARTMENTABBREVIATION = '*Unspecified' THEN 'BLANK'
+        WHEN DEPARTMENTABBREVIATION = '*Deleted' THEN 'DELETED'
+        ELSE DEPARTMENTABBREVIATION
+    END AS DEPARTMENT_ABBREVIATION,
+
+    CASE
+        WHEN DEPARTMENTCENTER = '*Unknown' THEN 'UNKNOWN'
+        WHEN DEPARTMENTCENTER = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN DEPARTMENTCENTER = '*Unspecified' THEN 'BLANK'
+        WHEN DEPARTMENTCENTER = '*Deleted' THEN 'DELETED'
+        ELSE DEPARTMENTCENTER
+    END AS DEPARTMENT_CENTER,
+
+    CASE
+        WHEN DEPARTMENTSPECIALTY = '*Unknown' THEN 'UNKNOWN'
+        WHEN DEPARTMENTSPECIALTY = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN DEPARTMENTSPECIALTY = '*Unspecified' THEN 'BLANK'
+        WHEN DEPARTMENTSPECIALTY = '*Deleted' THEN 'DELETED'
+        ELSE DEPARTMENTSPECIALTY
+    END AS DEPARTMENT_SPECIALTY,
+
+    STG_CLARITY_DEPARTMENTDIM.RESTRICTEDDEPARTMENT AS RESTRICTED_DEPARTMENT,
+
+    CASE
+        WHEN ISDEPARTMENT = 0 THEN 'N'
+        WHEN ISDEPARTMENT = 1 THEN 'Y'
+    END AS IS_DEPARTMENT_YN,
+
+    CASE
+        WHEN OTHERAREANAME = '*Unknown' THEN 'UNKNOWN'
+        WHEN OTHERAREANAME = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN OTHERAREANAME = '*Unspecified' THEN 'BLANK'
+        WHEN OTHERAREANAME = '*Deleted' THEN 'DELETED'
+        ELSE OTHERAREANAME
+    END AS OTHER_AREA_NAME,
+
+    STG_CLARITY_DEPARTMENTDIM.LOCATIONEPICID AS NATIVE_LOCATION_ID,
+
+    CASE
+        WHEN LOCATIONNAME = '*Unknown' THEN 'UNKNOWN'
+        WHEN LOCATIONNAME = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN LOCATIONNAME = '*Unspecified' THEN 'BLANK'
+        WHEN LOCATIONNAME = '*Deleted' THEN 'DELETED'
+        ELSE LOCATIONNAME
+    END AS LOCATION_NAME,
+
+    CASE
+        WHEN LOCATIONABBREVIATION = '*Unknown' THEN 'UNKNOWN'
+        WHEN LOCATIONABBREVIATION = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN LOCATIONABBREVIATION = '*Unspecified' THEN 'BLANK'
+        WHEN LOCATIONABBREVIATION = '*Deleted' THEN 'DELETED'
+        ELSE LOCATIONABBREVIATION
+    END AS LOCATION_ABBREVIATION,
+
+
+    CASE
+        WHEN LOCATIONCCN = '*Unknown' THEN 'UNKNOWN'
+        WHEN LOCATIONCCN = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN LOCATIONCCN = '*Unspecified' THEN 'BLANK'
+        WHEN LOCATIONCCN = '*Deleted' THEN 'DELETED'
+        ELSE LOCATIONCCN
+    END AS LOCATION_CCN,
+
+    CASE
+        WHEN ISLOCATION = 0 THEN 'N'
+        WHEN ISLOCATION = 1 THEN 'Y'
+    END AS IS_LOCATION_YN,
+
+    CASE
+        WHEN PARENTLOCATIONEPICID = '*Unknown' THEN 'UNKNOWN'
+        WHEN PARENTLOCATIONEPICID = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN PARENTLOCATIONEPICID = '*Unspecified' THEN 'BLANK'
+        WHEN PARENTLOCATIONEPICID = '*Deleted' THEN 'DELETED'
+        ELSE PARENTLOCATIONEPICID
+    END AS NATIVE_PARENT_LOCATION_ID,
+
+    CASE
+        WHEN PARENTLOCATIONNAME = '*Unknown' THEN 'UNKNOWN'
+        WHEN PARENTLOCATIONNAME = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN PARENTLOCATIONNAME = '*Unspecified' THEN 'BLANK'
+        WHEN PARENTLOCATIONNAME = '*Deleted' THEN 'DELETED'
+        ELSE PARENTLOCATIONNAME
+    END AS PARENT_LOCATION_NAME,
+
+    CASE
+        WHEN REGIONEPICID = '*Unknown' THEN 'UNKNOWN'
+        WHEN REGIONEPICID = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN REGIONEPICID = '*Unspecified' THEN 'BLANK'
+        WHEN REGIONEPICID = '*Deleted' THEN 'DELETED'
+        ELSE REGIONEPICID
+    END AS NATIVE_REGION_ID,
+
+    CASE
+        WHEN REGIONNAME = '*Unknown' THEN 'UNKNOWN'
+        WHEN REGIONNAME = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN REGIONNAME = '*Unspecified' THEN 'BLANK'
+        WHEN REGIONNAME = '*Deleted' THEN 'DELETED'
+        ELSE REGIONNAME
+    END AS REGION_NAME,
+
+    STG_CLARITY_DEPARTMENTDIM.SERVICEAREAEPICID AS NATIVE_SERVICE_AREA_ID,
+
+    CASE
+        WHEN SERVICEAREANAME = '*Unknown' THEN 'UNKNOWN'
+        WHEN SERVICEAREANAME = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN SERVICEAREANAME = '*Unspecified' THEN 'BLANK'
+        WHEN SERVICEAREANAME = '*Deleted' THEN 'DELETED'
+        ELSE SERVICEAREANAME
+    END AS SERVICE_AREA_NAME,
+
+    CASE
+        WHEN ISSERVICEAREA = 0 THEN 'N'
+        WHEN ISSERVICEAREA = 1 THEN 'Y'
+    END AS IS_SERVICE_AREA_YN,
+
+    STG_CLARITY_DEPARTMENTDIM.CAREAREAEPICID AS NATIVE_CARE_AREA_ID,
+
+    CASE
+        WHEN CAREAREANAME = '*Unknown' THEN 'UNKNOWN'
+        WHEN CAREAREANAME = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN CAREAREANAME = '*Unspecified' THEN 'BLANK'
+        WHEN CAREAREANAME = '*Deleted' THEN 'DELETED'
+        ELSE CAREAREANAME
+    END AS CARE_AREA_NAME,
+
+    CASE
+        WHEN ISCAREAREA = 0 THEN 'N'
+        WHEN ISCAREAREA = 1 THEN 'Y'
+    END AS IS_CARE_AREA_YN,
+
+    STG_CLARITY_DEPARTMENTDIM.SUBMITTEREPICID AS NATIVE_SUBMITTER_ID,
+
+    CASE
+        WHEN EMRPARTICIPANTLEVEL = '*Unknown' THEN 'UNKNOWN'
+        WHEN EMRPARTICIPANTLEVEL = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN EMRPARTICIPANTLEVEL = '*Unspecified' THEN 'BLANK'
+        WHEN EMRPARTICIPANTLEVEL = '*Deleted' THEN 'DELETED'
+        ELSE EMRPARTICIPANTLEVEL
+    END AS EMR_PARTICIPANT_LEVEL,
+
+    CASE
+        WHEN ISSUBMITTER = 0 THEN 'N'
+        WHEN ISSUBMITTER = 1 THEN 'Y'
+    END AS IS_SUBMITTER_YN,
+
+    CASE
+        WHEN TYPE = '*Unknown' THEN 'UNKNOWN'
+        WHEN TYPE = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN TYPE = '*Unspecified' THEN 'BLANK'
+        WHEN TYPE = '*Deleted' THEN 'DELETED'
+        ELSE TYPE
+    END AS TYPE,
+
+    CASE
+        WHEN ADDRESS = '*Unknown' THEN 'UNKNOWN'
+        WHEN ADDRESS = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN ADDRESS = '*Unspecified' THEN 'BLANK'
+        WHEN ADDRESS = '*Deleted' THEN 'DELETED'
+        ELSE ADDRESS
+    END AS ADDRESS,
+
+    CASE
+        WHEN CITY = '*Unknown' THEN 'UNKNOWN'
+        WHEN CITY = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN CITY = '*Unspecified' THEN 'BLANK'
+        WHEN CITY = '*Deleted' THEN 'DELETED'
+        ELSE CITY
+    END AS CITY,
+
+    CASE
+        WHEN COUNTY = '*Unknown' THEN 'UNKNOWN'
+        WHEN COUNTY = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN COUNTY = '*Unspecified' THEN 'BLANK'
+        WHEN COUNTY = '*Deleted' THEN 'DELETED'
+        ELSE COUNTY
+    END AS COUNTY,
+
+    CASE
+        WHEN STATEORPROVINCE = '*Unknown' THEN 'UNKNOWN'
+        WHEN STATEORPROVINCE = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN STATEORPROVINCE = '*Unspecified' THEN 'BLANK'
+        WHEN STATEORPROVINCE = '*Deleted' THEN 'DELETED'
+        ELSE STATEORPROVINCE
+    END AS STATE_OR_PROVINCE,
+
+    CASE
+        WHEN STATEORPROVINCEABBREVIATION = '*Unknown' THEN 'UNKNOWN'
+        WHEN STATEORPROVINCEABBREVIATION = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN STATEORPROVINCEABBREVIATION = '*Unspecified' THEN 'BLANK'
+        WHEN STATEORPROVINCEABBREVIATION = '*Deleted' THEN 'DELETED'
+        ELSE STATEORPROVINCEABBREVIATION
+    END AS STATE_OR_PROVINCE_ABBREVIATION,
+
+    CASE
+        WHEN COUNTRY = '*Unknown' THEN 'UNKNOWN'
+        WHEN COUNTRY = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN COUNTRY = '*Unspecified' THEN 'BLANK'
+        WHEN COUNTRY = '*Deleted' THEN 'DELETED'
+        ELSE COUNTRY
+    END AS COUNTRY,
+
+    CASE
+        WHEN POSTALCODE = '*Unknown' THEN 'UNKNOWN'
+        WHEN POSTALCODE = '*Not Applicable' THEN 'NOT APPLICABLE'
+        WHEN POSTALCODE = '*Unspecified' THEN 'BLANK'
+        WHEN POSTALCODE = '*Deleted' THEN 'DELETED'
+        ELSE POSTALCODE
+    END AS POSTAL_CODE,
+
+    NULL AS ETL_DELETE_FLAG,
+
+    CASE
+        WHEN ICU_DEPT_YN IS NULL THEN 'N'
+        ELSE ICU_DEPT_YN
+    END AS IS_ICU_YN,
+
+    CASE
+        WHEN POOL_BED_YN IS NULL THEN 'N'
+        ELSE POOL_BED_YN
+    END AS IS_POOL_BED_YN,
+
+    CASE
+        WHEN CENSUS_INCLUSN_YN IS NULL THEN 'N'
+        ELSE CENSUS_INCLUSN_YN
+    END AS IS_CENSUS_INCLUSN_YN,
+
+    CASE
+        WHEN INPATIENT_DEPT_YN IS NULL THEN 'N'
+        ELSE INPATIENT_DEPT_YN
+    END AS IS_NURSING_UNIT_YN,
+
+    CASE
+        WHEN STG_CLARITY_LOC.POS_TYPE_C = 21
+            AND STG_CLARITY_DEPARTMENTDIM.DEPARTMENTNAME = '*Not Applicable'
+            AND STG_CLARITY_DEPARTMENTDIM.OTHERAREANAME = '*Not Applicable'
+        THEN 'Y'
+        ELSE 'N'
+    END AS IS_HOSPITAL_YN,
+
+    CASE
+        WHEN EVS_OPT_OUT_YN IS NULL THEN 'N'
+        ELSE EVS_OPT_OUT_YN
+    END AS IS_EVS_OPT_OUT_YN,
+
+    CASE
+        WHEN STG_CLARITY_DEPARTMENTDIM.ISBED = 1 AND STG_CLARITY_DEPARTMENTDIM.BEDNAME IS NOT NULL THEN STG_CLARITY_DEPARTMENTDIM.BEDNAME
+        ELSE 'BLANK'
+    END AS HAAG_INCLUDE_DESC,
+
+    CASE
+        WHEN STG_CLARITY_ZC_BED_USE.NAME IS NULL THEN 'BLANK'
+        ELSE STG_CLARITY_ZC_BED_USE.NAME
+    END AS BED_TYPE_DESC,
+
+    CASE
+        WHEN STG_CLARITY_DEPARTMENTDIM.DEPARTMENTSERVICEGROUPER IS NULL THEN 'BLANK'
+        ELSE LTRIM(RTRIM(STG_CLARITY_DEPARTMENTDIM.DEPARTMENTSERVICEGROUPER))
+    END AS DEPARTMENT_SERVICE_GROUP_DESC,
+
+    'EPIC' AS DATA_SOURCE_NAME,
+    STG_CLARITY_DEPARTMENTDIM.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+    
+FROM
+    
+    {{ ref('helix_stg_daily_epic_stg_clarity_departmentdim') }} STG_CLARITY_DEPARTMENTDIM
+    LEFT JOIN {{ ref('helix_stg_daily_epic_stg_clarity_dep_2') }} STG_CLARITY_DEP_2 
+	ON STG_CLARITY_DEPARTMENTDIM.DEPARTMENTEPICID = TO_CHAR(STG_CLARITY_DEP_2.DEPARTMENT_ID)
+
+	LEFT JOIN bed_ranked
+    ON STG_CLARITY_DEPARTMENTDIM.BEDEPICID = bed_ranked.BED_ID
+    AND bed_ranked.rn = 1
+        
+    LEFT JOIN {{ ref('helix_stg_daily_epic_stg_clarity_dep') }} STG_CLARITY_DEP 
+	ON STG_CLARITY_DEPARTMENTDIM.DEPARTMENTEPICID = TO_CHAR(STG_CLARITY_DEP.DEPARTMENT_ID)
+	
+    LEFT JOIN {{ ref('helix_stg_daily_epic_stg_clarity_loc') }} STG_CLARITY_LOC 
+	ON STG_CLARITY_DEPARTMENTDIM.LOCATIONEPICID = TO_CHAR(STG_CLARITY_LOC.LOC_ID)  
+	
+    LEFT JOIN  {{ ref('helix_stg_daily_epic_stg_clarity_bed_use_type') }} STG_CLARITY_BED_USE_TYPE 
+    ON bed_ranked.BED_ID = STG_CLARITY_BED_USE_TYPE.BED_ID
+    
+    LEFT JOIN {{ ref('helix_stg_daily_epic_stg_clarity_zc_bed_use') }} STG_CLARITY_ZC_BED_USE 
+	ON STG_CLARITY_BED_USE_TYPE.BED_USE_C = STG_CLARITY_ZC_BED_USE.BED_USE_C
+)
+
+SELECT 
+    COALESCE(
+            (SELECT MAX(CARE_UNIT_ID)
+            FROM {{ source('helix_analytics_de_proj_cdw','DIM_FACILITY_CAREUNIT')}}), 0
+    ) + ROW_NUMBER() OVER (ORDER BY CTE.NATIVE_KEY_ID) AS CARE_UNIT_ID,
+    *
+    FROM CTE
+
+	
+
+{% if is_incremental() %}
+    Where CTE.LAST_MODIFIED_DATE > (select COALESCE(max(DIM_FACILITY_CAREUNIT .LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+{% endif %}
+
+        

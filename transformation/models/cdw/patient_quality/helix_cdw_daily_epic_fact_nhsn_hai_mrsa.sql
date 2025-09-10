@@ -1,0 +1,100 @@
+
+--Model to load incremental data from FACT_NHSN_HAI_MRSA
+
+--if value of materialized is 'table ' it will be a full load else it is 'incremental'
+
+{{ log("Task Name..... :"~model.original_file_path, info=True) }}
+{{ log("Target table name..... :"~this, info=True) }}
+
+{{ config(
+    materialized='incremental',
+    alias='FACT_NHSN_HAI_MRSA',
+    unique_key='DEFINITION_SK',
+    pre_hook=["{{ get_materialization() }}",
+    "{{ set_query_tagging() }}",
+    "{{update_pre_data_load_task_run_stats(
+        source('helix_analytics_de_proj_stg', 'STG_CLARITY_NHSN_HAI_MRSA'),
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        var('where_clause_source_col_name')
+    )}}"],
+    post_hook=[
+    "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
+    "{{update_post_data_load_task_run_stats(
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        'COMPLETED',
+        'NA',
+        var('where_clause_source_col_name')
+    )}}"
+    ]
+)}}
+
+
+        
+WITH cte AS (
+    
+SELECT
+    STG_CLARITY_NHSN_HAI_MRSA.SUMMARY_YEAR_MONTH AS SUMMARY_YEAR_MONTH,
+    STG_CLARITY_NHSN_HAI_MRSA.INFECTION_COUNT AS INFECTION_COUNT,
+    STG_CLARITY_NHSN_HAI_MRSA.PREDICTED_INFECTIONS AS PREDICTED_INFECTIONS,
+    STG_CLARITY_NHSN_HAI_MRSA.PATIENT_DAYS AS PATIENT_DAYS,
+    STG_CLARITY_NHSN_HAI_MRSA.SIR_P_VALUE AS SIR_P_VALUE,
+    STG_CLARITY_NHSN_HAI_MRSA.SIR AS STARDARDIZED_INFECTION_RATIO,
+    STG_CLARITY_NHSN_HAI_MRSA.SIR_95PCT_CONFIDENCE_INTERVAL AS SIR_95PCT_CONFIDENCE_INTERVAL,
+    STG_CLARITY_NHSN_HAI_MRSA.SIR_PERCENTILE AS SIR_PERCENTILE,
+    STG_CLARITY_NHSN_HAI_MRSA.NHSN_ORGANIZATION_ID AS NHSN_ORGANIZATION_ID,
+    STG_CLARITY_NHSN_HAI_MRSA.FACILITY_TYPE AS FACILITY_TYPE,
+    STG_CLARITY_NHSN_HAI_MRSA.AFFILIATION_TYPE AS AFFILIATION_TYPE,
+    STG_CLARITY_NHSN_HAI_MRSA.STATE AS STATE,
+    STG_CLARITY_NHSN_HAI_MRSA.CCN AS CERTIFIED_CASE_NURSE,
+    STG_CLARITY_NHSN_HAI_MRSA.LOCATION AS LOCATION,
+    STG_CLARITY_NHSN_HAI_MRSA.MRSA_DATE AS MRSA_DATE,
+    STG_CLARITY_NHSN_HAI_MRSA.FACILITY AS FACILITY,
+    STG_CLARITY_NHSN_HAI_MRSA.DEFINITION AS DEFINITION_SK,
+    'EPIC' AS DATA_SOURCE_NAME,
+    STG_CLARITY_NHSN_HAI_MRSA.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+FROM
+
+    {{ ref("helix_stg_daily_epic_stg_clarity_nhsn_hai_mrsa") }} STG_CLARITY_NHSN_HAI_MRSA
+    
+UNION
+
+SELECT
+    STG_CLARITY_NHSN_HAI_MRSA_CMS.SUMMARY_YEAR_MONTH AS SUMMARY_YEAR_MONTH,
+    STG_CLARITY_NHSN_HAI_MRSA_CMS.INFECTION_COUNT AS INFECTION_COUNT,
+    STG_CLARITY_NHSN_HAI_MRSA_CMS.PREDICTED_INFECTIONS AS PREDICTED_INFECTIONS,
+    STG_CLARITY_NHSN_HAI_MRSA_CMS.PATIENT_DAYS AS PATIENT_DAYS,
+    STG_CLARITY_NHSN_HAI_MRSA_CMS.SIR_P_VALUE AS SIR_P_VALUE,
+    STG_CLARITY_NHSN_HAI_MRSA_CMS.SIR AS STARDARDIZED_INFECTION_RATIO,
+    STG_CLARITY_NHSN_HAI_MRSA_CMS.SIR_95PCT_CONFIDENCE_INTERVAL AS SIR_95PCT_CONFIDENCE_INTERVAL,
+    STG_CLARITY_NHSN_HAI_MRSA_CMS.SIR_PERCENTILE AS SIR_PERCENTILE,
+    STG_CLARITY_NHSN_HAI_MRSA_CMS.NHSN_ORGANIZATION_ID AS NHSN_ORGANIZATION_ID,
+    STG_CLARITY_NHSN_HAI_MRSA_CMS.FACILITY_TYPE AS FACILITY_TYPE,
+    STG_CLARITY_NHSN_HAI_MRSA_CMS.AFFILIATION_TYPE AS AFFILIATION_TYPE,
+    STG_CLARITY_NHSN_HAI_MRSA_CMS.STATE AS STATE,
+    STG_CLARITY_NHSN_HAI_MRSA_CMS.CCN AS CERTIFIED_CASE_NURSE,
+    STG_CLARITY_NHSN_HAI_MRSA_CMS.LOCATION AS LOCATION,
+    STG_CLARITY_NHSN_HAI_MRSA_CMS.MRSA_DATE AS MRSA_DATE,
+    STG_CLARITY_NHSN_HAI_MRSA_CMS.FACILITY AS FACILITY,
+    STG_CLARITY_NHSN_HAI_MRSA_CMS.DEFINITION AS DEFINITION_SK,
+    'EPIC' AS DATA_SOURCE_NAME,
+    STG_CLARITY_NHSN_HAI_MRSA_CMS.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+FROM
+
+    {{ ref("helix_stg_daily_epic_stg_clarity_nhsn_hai_mrsa_cms") }} STG_CLARITY_NHSN_HAI_MRSA_CMS
+
+    
+)
+SELECT * FROM cte
+
+{% if is_incremental() %}
+    WHERE cte.LAST_MODIFIED_DATE > (select COALESCE(max(FACT_NHSN_HAI_MRSA.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+{% endif %}
+
+        

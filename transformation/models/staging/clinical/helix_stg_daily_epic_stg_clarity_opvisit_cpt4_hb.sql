@@ -1,0 +1,269 @@
+--Model to load incremental data to STG_CLINICAL_OPVISIT_CPT4_HB
+ 
+--if value of materialized is 'table ' it will be a full load else it is 'incremental'
+ 
+{{ log("Task Name..... :"~model.original_file_path, info=True) }}
+{{ log("Target table name..... :"~this, info=True) }}
+ 
+{{ config(
+    materialized='incremental',
+    alias='STG_CLINICAL_OPVISITS_CPT4_HB',
+    unique_key=['NATIVE_OP_VISIT_ID','CPT4_POS','CPT4_ID','CPT4_CODE'],
+    pre_hook=["{{ get_materialization() }}",
+    "{{update_pre_data_load_task_run_stats(
+        source('helix_analytics_de_proj_raw', 'RAW_HSP_ACCT_CPT_CODES'),
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        var('where_clause_source_col_name')
+    )}}","{{ set_query_tagging() }}"],
+    post_hook=[
+    "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
+    "{{update_post_data_load_task_run_stats(
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        'COMPLETED',
+        'NA',
+        var('where_clause_source_col_name')
+    )}}"
+    ]
+)}}
+
+WITH HB1 AS 
+(
+    SELECT OP_VISIT_CPT4_ID AS OP_VISIT_CPT4_ID
+    ,NATIVE_OP_VISIT_ID AS NATIVE_OP_VISIT_ID
+    ,NATIVE_TRANSACTION_ID AS NATIVE_TRANSACTION_ID
+     FROM {{ this }}
+    WHERE DATA_SOURCE_NAME='EPIC' and NATIVE_CHG_LINE_BILL_SYSTEM_ID='35' and ETL_DELETE_FLG='N'
+),
+HB2 AS 
+(
+    SELECT /*+ PARALLEL(ht,8) PARALLEL(hsp,8) PARALLEL(enc1,8) PARALLEL(a,8) PARALLEL(pat,8) PARALLEL(lu,8) */
+        TO_CHAR(TO_NUMBER(enc1.pat_enc_csn_id)) AS NativeOpVisitID
+    FROM
+         {{ source('helix_analytics_de_proj_raw','RAW_HSP_ACCT_CPT_CODES') }}   ht
+        JOIN {{ source('helix_analytics_de_proj_raw','RAW_HSP_ACCOUNT')}}   hsp ON hsp.hsp_account_id = ht.hsp_account_id
+        JOIN {{ source('helix_analytics_de_proj_raw','RAW_PAT_ENC')}}  enc1 ON enc1.hsp_account_id = ht.hsp_account_id
+        LEFT JOIN {{ source('helix_analytics_de_proj_raw','RAW_F_SCHED_APPT')}}  a ON a.pat_enc_csn_id = enc1.pat_enc_csn_id
+        JOIN {{ source('helix_analytics_de_proj_raw','RAW_PATIENT')}}  pat ON enc1.pat_id = pat.pat_id
+       LEFT JOIN {{ source('helix_analytics_de_proj_raw','RAW_HSP_ACCT_LAST_UPDATE')}}  lu ON lu.hsp_account_id = ht.hsp_account_id
+    WHERE
+        nvl(enc1.checkin_time, enc1.appt_time) <= TRUNC(CURRENT_TIMESTAMP(0), 'DAY')
+        AND   nvl(enc1.checkin_time, enc1.appt_time) IS NOT NULL
+-- and PAT.PAT_ID in ('Z529188')
+),
+HB_JOINER1 AS
+(
+    SELECT OP_VISIT_CPT4_ID AS OpVisitCpt4ID
+    FROM HB1 INNER JOIN HB2 
+    ON HB1.NATIVE_OP_VISIT_ID = HB2.NativeOpVisitID
+),
+HB AS 
+(
+    SELECT /*+ PARALLEL(ht,8) PARALLEL(hsp,8) PARALLEL(enc1,8) PARALLEL(a,8) PARALLEL(pat,8) PARALLEL(lu,8) */
+DISTINCT
+    ht.hsp_account_id
+  , ht.line
+  , ht.cpt_code
+  , nvl(ht.cpt_code_date, nvl(enc1.checkin_time, enc1.appt_time) ) AS cpt_code_date
+  , ht.cpt_perf_prov_id
+  , ht.cpt_quantity
+  , hsp.init_coding_date
+  , enc1.pat_enc_csn_id
+  , enc1.pat_id
+  , pat.pat_mrn_id
+  , null  AS deleterow
+  , ht.LAST_MODIFIED_DATE
+FROM
+     {{ source('helix_analytics_de_proj_raw','RAW_HSP_ACCT_CPT_CODES') }}   ht
+    JOIN {{ source('helix_analytics_de_proj_raw','RAW_HSP_ACCOUNT')}}   hsp ON hsp.hsp_account_id = ht.hsp_account_id
+    JOIN {{ source('helix_analytics_de_proj_raw','RAW_PAT_ENC')}}  enc1 ON enc1.hsp_account_id = ht.hsp_account_id
+    LEFT JOIN {{ source('helix_analytics_de_proj_raw','RAW_F_SCHED_APPT')}}  a ON a.pat_enc_csn_id = enc1.pat_enc_csn_id
+    JOIN {{ source('helix_analytics_de_proj_raw','RAW_PATIENT')}}  pat ON enc1.pat_id = pat.pat_id
+    LEFT JOIN {{ source('helix_analytics_de_proj_raw','RAW_HSP_ACCT_LAST_UPDATE')}}  lu ON lu.hsp_account_id = ht.hsp_account_id
+-- WHERE
+-- enc1.PAT_ID in ('Z529188')
+),
+FETCH_HB_MRN AS 
+    (
+        SELECT 
+        	CASE WHEN MergeMRN1.New_MRN IS NOT NULL THEN LTRIM(RTRIM(MergeMRN1.New_MRN)) 
+        	     ELSE LTRIM(RTRIM(HB1.PAT_MRN_ID)) END AS LKP_MRN_ID
+        FROM HB HB1
+        LEFT JOIN  {{ source('helix_analytics_de_proj_cdw','DIM_MERGE_MRN') }}   MergeMRN1 ON HB1.PAT_MRN_ID = MergeMRN1.Old_MRN 
+    ),
+FETCH_HB_MAPPLET AS 
+    (
+        SELECT 
+        Patients1.Patient_ID AS PatientID
+        ,Patients1.DATE_OF_BIRTH AS DOB
+        ,Patients1.MRN AS MRN 
+        FROM FETCH_HB_MRN FETCH_HB_MRN1
+        LEFT JOIN HELIX_DB_CDW_DEV.CDW_CLINICAL.DIM_PATIENT  Patients1 ON FETCH_HB_MRN1.LKP_MRN_ID = Patients1.MRN
+    ),
+HB_3 AS 
+(
+SELECT
+    'PK' AS OPVISITCPT4ID
+    ,OpVisits1.OP_VISIT_ID AS OPVISITID
+    ,FETCH_HB_MAPPLET1.PatientID as PATIENTID
+    ,FETCH_HB_MAPPLET1.MRN as MRN
+    ,OpVisitsCpt41.OP_VISIT_CPT4_ID AS LKP_OpVisitCpt4ID
+    ,OpVisitsCpt41.UPDATE_KEY AS LKP_UpdateKey
+    ,OpVisitsCpt41.ETL_DELETE_FLG AS LKP_ETL_DELETE_FLG
+    ,OpVisitsCpt41.ETL_DELETE_DTTM AS LKP_ETL_DELETE_DTTM    
+    ,to_char(to_number(HB1.HSP_ACCOUNT_ID)) AS NATIVEACCTNUMSTR
+    ,HB1.LINE AS CPT4POS
+    ,to_char(to_number(HB1.PAT_ENC_CSN_ID)) AS NATIVEOPVISITID
+    ,To_char(to_number(HB1.PAT_ENC_CSN_ID))||to_char(HB1.LINE) AS NATIVETRANSACTIONID
+    ,LookupCPT41.CPT4_ID_SK AS CPT4ID 
+    ,LTRIM(RTRIM(HB1.CPT_CODE)) AS NATIVECPT4ID
+    ,HB1.CPT_CODE AS CPT4CODE
+    ,HB1.CPT_CODE_DATE AS PROCEDUREDATE
+    ,XWalkProvidersEpic1.PROVIDER_ID AS PROVIDERID 
+    ,HB1.CPT_PERF_PROV_ID as NATIVEPROVIDERID
+    ,'EPIC' AS SOURCESYSTEM
+    ,'$PMWorkflowRunId' AS CREATEJOBID
+    ,'$PMWorkflowRunId' AS UPDATEJOBID
+    ,HB1.INIT_CODING_DATE AS SOURCEDATE
+    ,HB1.DELETEROW AS DELETEROW
+    ,NULL AS RVU
+    ,NULL AS WRVU 
+    ,NULL AS CHARGEAMT
+    ,HB1.CPT_QUANTITY AS UNITS 
+    --,SESSSTARTTIME AS UPDATEJOBDATE
+    ,NULL AS UPDATEJOBDATE
+    -- ,CASE WHEN PB1.DELETEROW IS NOT NULL THEN 'Y' ELSE 'N' END AS ETL_DELETE_FLG    
+    -- ,CASE WHEN PB1.DELETEROW IS NOT NULL AND OpVisitsCpt41.ETL_DELETE_DTTM IS NULL THEN SYSDATE
+    --       WHEN PB1.DELETEROW IS NULL AND OpVisitsCpt41.ETL_DELETE_DTTM IS NOT NULL THEN OpVisitsCpt41.ETL_DELETE_DTTM
+    --       ELSE NULL END AS ETL_DELETE_DTTM
+   , BillSystem.BILLING_SYSTEM_ID AS CHARGE_LINE_BILLING_SYSTEM_ID
+    ,'35' AS NATIVE_CHG_LINE_BILL_SYSTEM_ID
+    ,HB1.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
+    FROM HB HB1 
+    LEFT JOIN (SELECT * FROM  {{ source('helix_analytics_de_proj_cdw','FACT_OUTPATIENT_ENCOUNTER') }}  WHERE NATIVE_OP_VISIT_ID is not null) OpVisits1 
+    ON to_char(to_number(HB1.PAT_ENC_CSN_ID)) = OpVisits1.NATIVE_OP_VISIT_ID 
+    LEFT JOIN (SELECT * FROM {{ this }} 
+    WHERE DATA_SOURCE_NAME='EPIC' and NATIVE_CHG_LINE_BILL_SYSTEM_ID='35'
+    )  OpVisitsCpt41 ON (To_char(TO_NUMBER(HB1.PAT_ENC_CSN_ID))||to_char(HB1.LINE)) = OpVisitsCpt41.Native_Transaction_ID 
+    LEFT JOIN FETCH_HB_MAPPLET FETCH_HB_MAPPLET1 ON HB1.pat_mrn_id = FETCH_HB_MAPPLET1.MRN
+    LEFT JOIN  {{ source('helix_analytics_de_proj_cdw','DIM_CHARGE_BILLING_SYSTEM') }}   BillSystem ON BillSystem.NATIVE_BILLING_SYSTEM_ID = '35'
+    LEFT JOIN  {{ source('helix_analytics_de_proj_cdw','DIM_CPT4') }}  LookupCPT41 ON LTRIM(RTRIM(HB1.CPT_CODE)) = LookupCPT41.Cpt4_Code   
+    LEFT JOIN  {{ source('helix_analytics_de_proj_cdw','DIM_EPIC_PROVIDERS') }}  XWalkProvidersEpic1 
+    ON  HB1.CPT_PERF_PROV_ID = XWalkProvidersEpic1.Native_Provider_Id 
+    
+),
+HB_JOINER_2 AS 
+(
+    SELECT HB_JOINER1_1.OpVisitCpt4ID AS OpVisitCpt4ID
+    ,HB_3_1.LKP_OpVisitCpt4ID AS LKP_OpVisitCpt4ID
+    ,HB_3_1.OPVISITID AS OPVISITID
+    ,HB_3_1.PATIENTID AS PATIENTID
+    ,HB_3_1.MRN AS MRN
+    ,HB_3_1.NATIVEACCTNUMSTR AS NATIVEACCTNUMSTR
+    ,HB_3_1.CPT4POS AS CPT4POS
+    ,HB_3_1.NATIVEOPVISITID AS NATIVEOPVISITID
+    ,HB_3_1.NATIVETRANSACTIONID AS NATIVETRANSACTIONID
+    ,HB_3_1.CPT4ID AS CPT4ID
+    ,HB_3_1.NATIVECPT4ID AS NATIVECPT4ID
+    ,HB_3_1.CPT4CODE AS CPT4CODE
+    ,HB_3_1.PROCEDUREDATE AS PROCEDUREDATE
+    ,HB_3_1.PROVIDERID AS PROVIDERID
+    ,HB_3_1.NATIVEPROVIDERID AS NATIVEPROVIDERID
+    ,HB_3_1.SOURCESYSTEM AS SOURCESYSTEM
+    ,HB_3_1.CREATEJOBID AS CREATEJOBID
+    ,HB_3_1.UPDATEJOBID AS UPDATEJOBID
+    ,HB_3_1.SOURCEDATE AS SOURCEDATE
+    ,HB_3_1.RVU AS RVU
+    ,HB_3_1.WRVU AS WRVU
+    ,HB_3_1.CHARGEAMT AS CHARGEAMT
+    ,HB_3_1.UNITS AS UNITS
+    ,HB_3_1.UPDATEJOBDATE AS UPDATEJOBDATE
+    ,CASE WHEN HB_JOINER1_1.OpVisitCpt4ID IS NOT NULL AND HB_3_1.LKP_OpVisitCpt4ID IS NULL THEN 'Y'
+        WHEN HB_3_1.DELETEROW IS NOT NULL THEN 'Y' 
+        ELSE 'N' END AS ETL_DELETE_FLG 
+    ,CASE WHEN HB_JOINER1_1.OpVisitCpt4ID IS NOT NULL AND HB_3_1.LKP_OpVisitCpt4ID IS NULL THEN CURRENT_TIMESTAMP 
+        WHEN HB_3_1.DELETEROW IS NOT NULL AND HB_3_1.LKP_ETL_DELETE_DTTM IS NOT NULL THEN HB_3_1.LKP_ETL_DELETE_DTTM
+        WHEN HB_3_1.DELETEROW IS NOT NULL AND HB_3_1.LKP_ETL_DELETE_DTTM IS NULL THEN CURRENT_TIMESTAMP 
+    ELSE NULL END AS ETL_DELETE_DTTM
+    ,HB_3_1.CHARGE_LINE_BILLING_SYSTEM_ID AS CHARGE_LINE_BILLING_SYSTEM_ID
+    ,HB_3_1.NATIVE_CHG_LINE_BILL_SYSTEM_ID AS NATIVE_CHG_LINE_BILL_SYSTEM_ID
+    ,HB_3_1.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
+    FROM HB_JOINER1 HB_JOINER1_1
+    FULL OUTER JOIN HB_3 HB_3_1 ON HB_JOINER1_1.OpVisitCpt4ID = HB_3_1.LKP_OpVisitCpt4ID
+),
+JOINED_HB AS
+(
+    SELECT 
+    HB_JOINER_2.OpVisitCpt4ID AS OpVisitCpt4ID
+    --,HB_JOINER_2.LKP_OpVisitCpt4ID AS LKP_OpVisitCpt4ID
+    ,HB_JOINER_2.OPVISITID AS OPVISITID
+    ,HB_JOINER_2.PATIENTID AS PATIENTID
+    ,HB_JOINER_2.MRN AS MRN
+    ,HB_JOINER_2.NATIVEACCTNUMSTR AS NATIVEACCTNUMSTR
+    ,HB_JOINER_2.CPT4POS AS CPT4POS
+    ,HB_JOINER_2.NATIVEOPVISITID AS NATIVEOPVISITID
+    ,HB_JOINER_2.NATIVETRANSACTIONID AS NATIVETRANSACTIONID
+    ,HB_JOINER_2.CPT4ID AS CPT4ID
+    ,HB_JOINER_2.NATIVECPT4ID AS NATIVECPT4ID
+    ,HB_JOINER_2.CPT4CODE AS CPT4CODE
+    ,HB_JOINER_2.PROCEDUREDATE AS PROCEDUREDATE
+    ,HB_JOINER_2.PROVIDERID AS PROVIDERID
+    ,HB_JOINER_2.NATIVEPROVIDERID AS NATIVEPROVIDERID
+    ,HB_JOINER_2.SOURCESYSTEM AS SOURCESYSTEM
+    ,HB_JOINER_2.CREATEJOBID AS CREATEJOBID
+    ,HB_JOINER_2.UPDATEJOBID AS UPDATEJOBID
+    ,HB_JOINER_2.SOURCEDATE AS SOURCEDATE
+    ,HB_JOINER_2.RVU AS RVU
+    ,HB_JOINER_2.WRVU AS WRVU
+    ,HB_JOINER_2.CHARGEAMT AS CHARGEAMT
+    ,HB_JOINER_2.UNITS AS UNITS
+    ,HB_JOINER_2.UPDATEJOBDATE AS UPDATEJOBDATE
+ --,STANDARD_HASH(RTRIM(HB_JOINER_2.OpVisitCpt4ID || '~' ||HB_JOINER_2.OPVISITID || '~' ||HB_JOINER_2.PATIENTID || '~' ||HB_JOINER_2.NATIVEACCTNUMSTR || '~' ||HB_JOINER_2.CPT4POS || '~' ||HB_JOINER_2.NATIVEOPVISITID || '~' ||HB_JOINER_2.NATIVETRANSACTIONID || '~' ||HB_JOINER_2.CPT4ID || '~' ||HB_JOINER_2.NATIVECPT4ID || '~' ||HB_JOINER_2.CPT4CODE || '~' ||HB_JOINER_2.PROCEDUREDATE || '~' ||HB_JOINER_2.PROVIDERID || '~' ||HB_JOINER_2.NATIVEPROVIDERID || '~' ||HB_JOINER_2.SOURCESYSTEM || '~' ||HB_JOINER_2.CREATEJOBID || '~' ||HB_JOINER_2.UPDATEJOBID || '~' ||HB_JOINER_2.SOURCEDATE || '~' ||HB_JOINER_2.RVU || '~' ||HB_JOINER_2.WRVU || '~' ||HB_JOINER_2.UNITS || '~' ||HB_JOINER_2.UPDATEJOBDATE || '~' ||HB_JOINER_2.CHARGE_LINE_BILLING_SYSTEM_ID || '~' ||HB_JOINER_2.NATIVE_CHG_LINE_BILL_SYSTEM_ID || '~' ||HB_JOINER_2.ETL_DELETE_FLG || '~' ||HB_JOINER_2.ETL_DELETE_DTTM ),    'MD5') AS UPDATEKEY
+    ,NULL AS UPDATEKEY
+    ,HB_JOINER_2.ETL_DELETE_FLG AS ETL_DELETE_FLG
+    ,HB_JOINER_2.ETL_DELETE_DTTM AS ETL_DELETE_DTTM
+    ,HB_JOINER_2.CHARGE_LINE_BILLING_SYSTEM_ID AS CHARGE_LINE_BILLING_SYSTEM_ID
+    ,HB_JOINER_2.NATIVE_CHG_LINE_BILL_SYSTEM_ID AS NATIVE_CHG_LINE_BILL_SYSTEM_ID
+    ,HB_JOINER_2.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
+    FROM HB_JOINER_2
+)
+,FINAL_HB AS
+(
+    SELECT DISTINCT 
+    'OUTPATIENT' AS ENCOUNTER_TYPE
+    ,HELIX_DB_STG_DEV.STG_CLINICAL.SEQ_CPT4ID.NEXTVAL AS OP_VISIT_CPT4_ID
+    ,JOINED_HB_1.OPVISITID AS OP_VISIT_ID
+    ,JOINED_HB_1.NATIVEOPVISITID AS NATIVE_OP_VISIT_ID
+    ,JOINED_HB_1.Cpt4Pos AS CPT4_POS
+    ,JOINED_HB_1.Cpt4ID AS CPT4_ID
+    ,JOINED_HB_1.NativeCpt4ID AS NATIVE_CPT4_ID
+    ,JOINED_HB_1.Cpt4Code AS CPT4_CODE
+    ,JOINED_HB_1.ProcedureDate AS PROCEDURE_DATE
+    ,JOINED_HB_1.ProviderID AS PROVIDER_ID
+    ,JOINED_HB_1.NativeProviderID AS NATIVE_PROVIDER_ID
+    ,JOINED_HB_1.SourceDate AS SOURCE_DATE
+    ,JOINED_HB_1.NATIVEACCTNUMSTR AS NATIVE_ACCT_NUM_ID
+    ,JOINED_HB_1.UPDATEKEY AS UPDATE_KEY
+    ,JOINED_HB_1.ETL_DELETE_FLG AS ETL_DELETE_FLG
+    ,JOINED_HB_1.ETL_DELETE_DTTM AS ETL_DELETE_DTTM
+    ,JOINED_HB_1.CHARGE_LINE_BILLING_SYSTEM_ID AS CHARGE_LINE_BILLING_SYSTEM_ID
+    ,JOINED_HB_1.NATIVE_CHG_LINE_BILL_SYSTEM_ID AS NATIVE_CHG_LINE_BILL_SYSTEM_ID
+    ,JOINED_HB_1.NativeTransactionID AS NATIVE_TRANSACTION_ID
+    ,JOINED_HB_1.RVU AS RELATIVE_VALUE_UNIT
+    ,JOINED_HB_1.WRVU AS WORK_RELATIVE_VALUE_UNIT
+    ,JOINED_HB_1.WRVU AS CHARGE_AMOUNT
+    ,JOINED_HB_1.UNITS AS UNITS
+    ,'EPIC' AS DATA_SOURCE_NAME
+    ,JOINED_HB_1.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
+    FROM JOINED_HB JOINED_HB_1
+)
+
+SELECT *, {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }} FROM FINAL_HB
+
+{% if is_incremental() %}
+    WHERE FINAL_HB.LAST_MODIFIED_DATE > (select COALESCE(max(STG_CLINICAL_OPVISITS_CPT4_HB.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+    AND {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+{% endif %}	 

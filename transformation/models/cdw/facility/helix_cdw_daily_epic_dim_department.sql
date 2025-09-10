@@ -1,0 +1,108 @@
+
+--Model to load incremental data from DIM_DEPARTMENT
+ 
+--if value of materialized is 'table ' it will be a full load else it is 'incremental'
+
+{{ log("Task Name..... :"~model.original_file_path, info=True) }}
+{{ log("Target table name..... :"~this, info=True) }}
+
+{{ config(
+    materialized='incremental',
+    alias='DIM_DEPARTMENT',
+    unique_key=['NATIVE_DEPARTMENT_ID','DATA_SOURCE_NAME'],
+    pre_hook=["{{ get_materialization() }}",
+    "{{update_pre_data_load_task_run_stats(
+        source('helix_analytics_de_proj_stg', 'STG_CLARITY_DEP'),
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        var('where_clause_source_col_name')
+    )}}","{{ set_query_tagging() }}"],
+    post_hook=[
+    "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
+    "{{update_post_data_load_task_run_stats(
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        'COMPLETED',
+        'NA',
+        var('where_clause_source_col_name')
+    )}}"
+    ]
+)}}
+
+
+        
+SELECT 
+    COALESCE(
+            (SELECT MAX(DEPARTMENT_ID_SK)
+            FROM {{ source('helix_analytics_de_proj_cdw','DIM_DEPARTMENT')}}), 0
+    ) + ROW_NUMBER() OVER (ORDER BY STG_CLARITY_DEP.DEPARTMENT_ID) AS DEPARTMENT_ID_SK,
+    STG_CLARITY_DEP.ADT_UNIT_TYPE_C AS ADT_UNIT_TYPE_ID,
+    CASE WHEN STG_CLARITY_DEP.INPATIENT_DEPT_YN='Y' THEN 1 ELSE 0 END AS B_NURSING_STATION,
+    STG_CLARITY_DEP.RPT_GRP_SIX AS DEPARTMENT_RPT_GROUP_PBB_ID,
+    STG_CLARITY_DEP.DEPT_ABBREVIATION AS DEPARTMENT_CODE,
+    STG_CLARITY_DEP.DEPARTMENT_NAME AS DEPARTMENT_DESCRIPTION,
+    STG_CLARITY_DEP.RPT_GRP_NINE AS DEPARTMENT_RPT_GROUP_ARTICLE_ID,
+    STG_CLARITY_DEP.RPT_GRP_ELEVEN_C AS DEPARTMENT_RPT_GROUP_MMG_ID,
+    COALESCE(STG_CLARITY_DEP_2.ICU_DEPT_YN, 'N') AS ICU_FLAG,    
+    CASE WHEN STG_CLARITY_ZC_DEL_STATUS.NAME IS NULL THEN 'A' ELSE 'I' END AS INACTIVE,
+    STG_CLARITY_DEP.INPATIENT_DEPT_YN AS INPATIENT_DEPARTMENT_FLAG,
+    STG_CLARITY_DEP.ADT_UNIT_TYPE_C AS NATIVE_ADT_UNIT_TYPE_ID,
+    STG_CLARITY_DEP.RPT_GRP_SIX AS NATIVE_DEPARTMENT_RPT_GROUP_PBB_ID,
+    to_char(STG_CLARITY_DEP.DEPARTMENT_ID) AS NATIVE_DEPARTMENT_ID,
+    STG_CLARITY_DEP.RPT_GRP_NINE AS NATIVE_DEPARTMENT_RPT_GROUP_ARTICLE_ID,
+    STG_CLARITY_DEP.RPT_GRP_ELEVEN_C AS NATIVE_DEPARTMENT_RPT_GROUP_MMG_ID,
+    STG_CLARITY_DEP.REV_LOC_ID AS NATIVE_REVENUE_LOCATION_ID,
+    STG_CLARITY_DEP.SPECIALTY_DEP_C AS NATIVE_SPECIALTY_ID,
+    STG_CLARITY_ZC_DEL_STATUS.NAME AS RECORD_STATUS,
+    DIM_FACILITY.FACILITY_ID_SK AS REVENUE_LOCATION_ID,
+    STG_CLARITY_DEP.SPECIALTY_DEP_C AS SPECIALTY_ID,
+    STG_CLARITY_DEPARTMENTDIM.ADDRESS AS ADDRESS,
+    STG_CLARITY_DEPARTMENTDIM.CITY AS CITY,
+    STG_CLARITY_DEPARTMENTDIM.COUNTRY AS COUNTRY,
+    STG_CLARITY_DEPARTMENTDIM.COUNTY AS COUNTY,
+    STG_CLARITY_DEPARTMENTDIM.DEPARTMENTSPECIALTY AS DEPARTMENT_SPECIALTY,
+    STG_CLARITY_DEPARTMENTDIM.LOCATIONCCN AS LOCATION_CCN,
+    CASE WHEN STG_CLARITY_DEPARTMENTDIM.LOCATIONNAME = '*Unknown' THEN 'unknown' 
+    WHEN STG_CLARITY_DEPARTMENTDIM.LOCATIONNAME = '*Not Applicable' THEN 'notapplicable' 
+    WHEN STG_CLARITY_DEPARTMENTDIM.LOCATIONNAME = '*Unspecified' THEN 'unspecified' 
+    WHEN STG_CLARITY_DEPARTMENTDIM.LOCATIONNAME = '*Deleted' THEN 'deleted' 
+    ELSE STG_CLARITY_DEPARTMENTDIM.LOCATIONNAME END AS LOCATION_NAME,
+    STG_CLARITY_DEPARTMENTDIM.POSTALCODE AS POSTAL_CODE,
+    STG_CLARITY_DEPARTMENTDIM.REGIONNAME AS REGION_NAME,
+    STG_CLARITY_DEPARTMENTDIM.STATEORPROVINCE AS STATE_OR_PROVINCE,
+    STG_CLARITY_DEPARTMENTDIM.StateOrProvinceAbbreviation AS STATE_OR_PROVINCE_ABBREVIATION,
+    COALESCE(STG_CLARITY_DEP.INPATIENT_DEPT_YN, 'N') AS IS_NURSING_UNIT_YN,
+    CASE 
+    WHEN STG_CLARITY_LOC.POS_TYPE_C = 21
+         AND STG_CLARITY_DEPARTMENTDIM.DEPARTMENTNAME = '*Not Applicable'
+         AND STG_CLARITY_DEPARTMENTDIM.OTHERAREANAME = '*Not Applicable'
+    THEN 'Y'
+    ELSE 'N'
+    END AS IS_HOSPITAL_YN,
+    STG_CLARITY_DEPARTMENTDIM.DepartmentKey AS NATIVE_KEY_ID,
+    'EPIC' AS DATA_SOURCE_NAME,
+    STG_CLARITY_DEP.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+    
+FROM
+    {{ source('helix_analytics_de_proj_stg','STG_CLARITY_DEP') }} STG_CLARITY_DEP 
+    LEFT JOIN {{ ref('helix_stg_daily_epic_stg_clarity_zc_del_status') }} STG_CLARITY_ZC_DEL_STATUS 
+	ON STG_CLARITY_ZC_DEL_STATUS.DEL_STATUS_C=STG_CLARITY_DEP.RECORD_STATUS
+	LEFT JOIN {{ source('helix_analytics_de_proj_cdw','DIM_FACILITY') }} DIM_FACILITY 
+	ON DIM_FACILITY.NATIVE_Facility_Id = STG_CLARITY_DEP.REV_LOC_ID
+	LEFT JOIN {{ ref('helix_stg_daily_epic_stg_clarity_departmentdim') }} STG_CLARITY_DEPARTMENTDIM 
+	ON STG_CLARITY_DEPARTMENTDIM.DEPARTMENTEPICID = to_char(STG_CLARITY_DEP.DEPARTMENT_ID) and STG_CLARITY_DEPARTMENTDIM.isdepartment=1
+    LEFT JOIN {{ ref('helix_stg_daily_epic_stg_clarity_dep_2') }} STG_CLARITY_DEP_2 
+    ON STG_CLARITY_DEPARTMENTDIM.DEPARTMENTEPICID = to_char(STG_CLARITY_DEP_2.DEPARTMENT_ID)
+    LEFT JOIN {{ ref('helix_stg_daily_epic_stg_clarity_loc') }} STG_CLARITY_LOC 
+    ON STG_CLARITY_DEPARTMENTDIM.LOCATIONEPICID = to_char(STG_CLARITY_LOC.LOC_ID)  
+	
+
+{% if is_incremental() %}
+    WHERE STG_CLARITY_DEP.LAST_MODIFIED_DATE > (select COALESCE(max(DIM_DEPARTMENT.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+{% endif %}
+
+        

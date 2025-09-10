@@ -1,0 +1,1416 @@
+version: 2
+
+sources:
+  
+  - name: "helix_analytics_de_proj_raw_hcm"
+    database: HELIX_DB_RAW_DEV
+    schema: RAW_HCM
+    tables:
+      - name: "RAW_CLARITY_HCM_EMPLOYEE" 
+
+  - name: "helix_analytics_de_proj_raw_cisco"
+    database: HELIX_DB_RAW_DEV
+    schema: RAW_CISCO_CALL_CENTER
+    tables:
+      - name: "RAW_PERSON" 
+      - name: "RAW_V_FCR"
+      - name: "RAW_V_AGENTMAPPING_V2"
+      - name: "RAW_V_AGENTIDLE"
+      - name: "RAW_DIALER_DETAIL"
+      - name: "RAW_V_CSAT_V4"
+      - name: "RAW_AGENT_EVENT_DETAIL"
+      - name: "RAW_CAMPAIGN"
+      - name: "RAW_F_ARHB_INACTIVE_TX_TEMP"
+      - name: "RAW_T_SKILL_GROUP"
+      - name: "RAW_CC_AGENT"
+      - name: "RAW_HB_ACCTHAR_HIST"
+      - name: "RAW_T_TERMINATION_CALL_DETAIL"
+      - name: "RAW_CC_CALL_TYPE"
+      - name: "RAW_T_AGENT_INTERVAL"
+
+  - name: "helix_analytics_de_proj_raw_echo"
+    database: HELIX_DB_RAW_DEV
+    schema: RAW_ECHO
+    tables:
+      - name: "RAW_ECHO_DRNAME"
+      - name: "RAW_ECHO_FACILITY"
+      - name: "RAW_ECHO_SECFILE"
+      - name: "RAW_ECHO_STFSTATU"
+
+  - name: "helix_analytics_de_proj_raw_calvary"
+    database: HELIX_DB_RAW_DEV
+    schema: RAW_CALVARY
+    tables:
+      - name: "RAW_CALVARY_MONTE_DIS"
+
+
+  - name: "helix_analytics_de_proj_raw_cority"
+    database: HELIX_DB_RAW_DEV
+    schema: RAW_CORITY
+    tables:
+      - name: "RAW_FITTESTDETAILS"
+
+
+  - name: "helix_analytics_de_proj_raw_ganey"
+    database: HELIX_DB_RAW_DEV
+    schema: RAW_PRESS_GANEY
+    tables:
+      - name: "AllPatient_PG555_HCAHPSDataFile"
+
+  - name: "helix_analytics_de_proj_raw_workers_comp"
+    database: HELIX_DB_RAW_DEV
+    schema: RAW_WORKERS_COMP
+    tables:
+      - name: "RAW_CV_LOCATIONS"
+        description: "RAW_CV_LOCATIONS"
+        columns:
+            - name: LL1_CD
+              description: "" 
+              tests:
+                - not_null
+                - unique
+      - name: "RAW_INJURY_TYPE"       
+      - name: "RAW_INJURY_NATURE" 
+      - name: "RAW_CV_INJURY_CAUSE" 
+      - name: "RAW_CV_RTWWORKSTATUS"
+      - name: "RAW_CV_RTWOBSTACLES"
+      - name: "RAW_CV_RTWRESTRICTIONS"
+  
+  - name: "helix_analytics_de_proj_raw_exec_analysis"
+    database: HELIX_DB_RAW_DEV
+    schema: RAW_EXECUTIVE_ANALYTICS
+
+    tables:
+      - name: "RAW_AIP_BUDGET"   
+      - name: "RAW_IPADC_BUDGET"  
+      - name: "RAW_ED_BUDGET"
+      - name: "RAW_OR_BUDGET"
+      - name: "RAW_CMI_BUDGET"
+
+  - name: "helix_analytics_de_premier_proj_raw"
+    database: HELIX_DB_RAW_DEV
+    schema: RAW_PREMIER
+    tables:
+      - name: "RAW_PREM_PATIENT_SAFETY_INDICATORS"
+      - name: "RAW_PREM_OUTPATIENT_QUALITY_MEASURES"
+      - name: "RAW_PREM_PATIENT_SAFETY_INDICATORS90"
+      - name: "RAW_AHRQ_PATIENT_SAFETY_INDICATOR"
+      - name: "RAW_AHRQ_PATIENT_SAFETY_INDICATOR90"
+      - name: "RAW_AHRQ_PATIENT_SAFETY_INDICATOR_OBSERVED_EXPECTED"
+      - name: "RAW_CORE_PATIENT_ELEMENT"
+      - name: "RAW_PATIENT_ICD_DIAGNOSIS_CODE_ASSIGNMENT"
+      - name: "RAW_PREM_FACILITY_DEMOGRAPHIC"
+      - name: "RAW_PREM_READMISSION_UPDATE"
+      - name: "RAW_PREM_READMISSION_UPDATES"
+      - name: "RAW_PREM_PT_ICD_PRCDRE_CDE_ASGMTS"
+      - name: "RAW_PREM_RESOURCE"
+      - name: "RAW_PREM_ICD10_PROCEDURE_CODE_REFERENCE"
+      - name: "RAW_PREM_RACE_CODE_REFERENCE"
+      - name: "RAW_PREM_PATIENT_ZIP_CDE_REFERENCE"
+      - name: "RAW_PREM_PATIENT_AGE_REFERENCE"
+      - name: "RAW_PREM_POINT_OF_ORIGIN_REFERENCE"
+      - name: "RAW_PREM_PRACTITIONER_REFERENCE"
+      - name: "RAW_PREM_SDRD_ADMSN_SRCE_REF"
+      - name: "RAW_PREM_SDRD_ADMSN_TPE_RFNCE"
+      - name: "RAW_PREM_SDRD_PAT_TYPE_REF"
+      - name: "RAW_PREM_AHRQ_REF"
+      - name: "RAW_PREM_FACILITY_CHARGE_CODES_REF_SPL"
+      - name: "RAW_PREM_HOSPITAL_AQUIRED_CONDITIONS_REF"
+      - name: "RAW_PREM_ICD_DIAG_POA_REFERENCE"
+      - name: "RAW_PREM_MS_DRG_REFERENCE"
+      - name: "RAW_PREM_READMIT"
+      - name: "RAW_PREM_CURRENT_PROCEDURAL_TERMINOLOGY_CPT"
+      - name: "RAW_PREM_CLINICAL_FOCUS_GRP_RFRNCE"
+      - name: "RAW_PREM_DISCHARGE_STATUS_REFERENCE"
+      - name: "RAW_PREM_DISCHARGE_DATE_REFERENCE"
+      - name: "RAW_PREM_CURRENT_PROCEDRAL_TRMNLGY"
+      - name: "RAW_PREM_FACILITY_PAYER_REFERENCE"
+      - name: "RAW_PREM_ICD10_DGNSIS_CODE_RFRNCE"
+      - name: "RAW_PREM_PATIENT_CLINICAL_FOCUS_GROUP"
+      - name: "RAW_HOSPITAL_ACQUIRED_CONDITIONS"
+      - name: "RAW_ICD10_DIAGNOSIS_CODE_ASSIGNMENTS"
+      - name: "RAW_PATIENT_ICD_PROCEDURE_CODE_ASSIGNMENTS"
+      - name: "RAW_ALL_PRACTITIONER"
+      - name: "RAW_INPATIENT_QUALITY_MEASURES"
+      - name: "RAW_OUTPATIENT_QUALITY_MEASURES"
+      - name: "RAW_PREM_AHRQ_QUALITY_INDICATORS"
+      - name: "RAW_PREM_CORE_PATIENT_ELEMENTS"
+      - name: "RAW_PREM_PREMIER_STANDARD_ADMISSION_TYPE_REFERENCE"
+      - name: "RAW_PREM_PREMIER_STANDARD_PATIENT_TYPES_REFERENCE"
+      - name: "RAW_PREM_FACILITY_CHARGE_CODES_REFERENCE_SPL"
+      - name: "RAW_PREM_AHRQ_REFERENCE"
+      - name: "RAW_PREM_HOSPITAL_AQUIRED_CONDITIONS_REFERENCE"
+      
+
+  - name: "helix_analytics_de_proj_raw_internal_reporting"
+    database: HELIX_DB_RAW_DEV
+    schema: RAW_INTERNAL_REPORTING
+    tables:
+      - name: "RAW_IPADC_BUDGET"
+      - name: "RAW_FF_FIN_GROUPER"
+
+  - name: "helix_analytics_de_proj_raw_caboodle"
+    database: HELIX_DB_RAW_DEV
+    schema: RAW_EPIC_CABOODLE
+    tables:
+      - name: "RAW_DATEDIM"
+      - name: "RAW_DEPARTMENTDIM"
+      - name: "RAW_COVERAGEDIM"
+      - name: "RAW_PROCEDUREDIM"
+      - name: "RAW_LabComponentDim"
+      - name: "RAW_LabNonReportableResultsFactX"
+      - name: "RAW_LabNonReportableResultsMappingFactX"
+      - name: "RAW_LabTestFact"
+      - name: "RAW_ProviderDim"
+      - name: "RAW_EncounterFact"
+      - name: "RAW_LabTestComponentResultMappingFact"
+      - name: "RAW_LabComponentResultFact"
+      - name: "RAW_LabComponentResultTextFact"
+      - name: "RAW_PatientDim"
+      - name: "RAW_REFERRALFACT"
+      - name: "RAW_PLACEOFSERVICEDIM"
+      - name: "RAW_VENDORDIM"
+      - name: "RAW_PROCEDUREORDERFACT"
+      - name: "RAW_DIAGNOSISDIM"
+      - name: "RAW_AMBULATORY_REFERRALS_MAPPING"
+      - name: "RAW_PS_CLINICAL_DEPARTMENT_GROUPER"
+      
+      
+
+
+  - name: "helix_analytics_de_proj_raw_bkp"
+    database: HELIX_DB_RAW_DEV
+    schema: RAW_EPIC_CLARITY_BKP
+    tables:
+      - name: "FF_CARTS"
+      - name: "RAW_CLARITY_FIT_TESTING"
+      - name: "RAW_ORDER_RAD_AUDIT"
+      - name: "RAW_PROTOCOL_PERFORMED"
+      - name: "RAW_HSP_ATND_PROV"
+      - name: "RAW_ZC_RULE_KIND_TMP"
+      - name: "RAW_ZC_TRANSFER_REASON_TEMP"
+      - name: "RAW_ZC_TICKLER_REASON_TEMP"
+
+  - name: "helix_analytics_de_proj_raw"
+    database: HELIX_DB_RAW_DEV
+    schema: RAW_EPIC_CLARITY
+    tables:
+      - name: "RAW_ALLERGY_REACT_HX"
+      - name: "RAW_F_MU_OBJ_EH_PLACED_ORDER"
+      - name: "RAW_D_PROV_PRIMARY_HIERARCHY"
+      - name: "RAW_FIN_SUBDIV"
+      - name: "RAW_FIN_DIV"
+      - name: "RAW_ZC_DS_SCORE"
+      - name: "RAW_IMG_DECISION_SUP"
+      - name: "RAW_V_IMG_STUDY"
+      - name: "RAW_ZC_ANESTHESIA_TYPE"
+      - name: "RAW_ZC_CHRG_SOURCE_TAR"
+      - name: "RAW_CAREPORT_MONTEFIORE_PATIENT_ENCOUNTERS"
+      - name: "RAW_ZC_PHYSICAL_STS"
+      - name: "RAW_PRE_AR_SESSION"
+      - name: "RAW_HSP_ACCT_PAT_CSN"
+      - name: "RAW_CLARITY_EMP_HB_SA"
+      - name: "RAW_CLARITY_EMP_AR_SA"
+      - name: "RAW_HSP_ACCT_LAST_UPDATE"
+      - name: "RAW_ZC_CODE_TYPE"
+      - name: "RAW_ZC_ANES_SUP_PX_TYP"
+      - name: "RAW_ZC_RSH_CHG_SRC"
+      - name: "RAW_ZC_RSH_MOD_TYPE"
+      - name: "RAW_ZC_RSH_CHG_ROUTE"
+      - name: "RAW_ZC_CHARGE_STATUS"
+      - name: "RAW_ZC_BEN_ADJ_METHOD"
+      - name: "RAW_HSP_TRANSACTIONS"
+      - name: "RAW_ZC_USER_STATUS"
+      - name: "RAW_CLARITY_EMP"
+      - name: "RAW_ZC_PROD_TYPE"
+      - name: "RAW_ZC_PLAN_TYPE"
+      - name: "RAW_ZC_COVERAGE_TYPE"
+      - name: "GEOLOCATION"
+      - name: "RAW_ZC_PATIENT_STATUS"
+      - name: "RAW_F_ARHB_INACTIVE_TX_TEMP"
+      - name: "RAW_ZC_EMPY_STATUS"
+      - name: "RAW_CLARITY_ZC_EMPY_STAT"
+      - name: "RAW_ZC_REGADDL_PAT_5"
+      - name: "RAW_CLARITY_REGADDL_PAT"
+      - name: "RAW_REGISTRY_DATA_INFO"
+      - name: "RAW_CLARITY_REGISTRY_DATA_INFO"
+      - name: "RAW_CLARITY_REG_DATA_METRICS"
+      - name: "RAW_REG_DATA_METRICS"
+      - name: "RAW_PEND_ACTION"
+      - name: "RAW_F_PAT_ICU_LOCATION"
+      - name: "RAW_COVERAGE"
+      - name: "RAW_ZC_DRG_CODE_SET"
+      - name: "RAW_ZC_DRG_CASE_TYPE"
+      - name: "RAW_ZC_MSDRG_FAMILY"
+      - name: "RAW_HSP_ACCT_BILL_DRG"
+      - name: "RAW_V_ZZLOV_DRG_TYPES"
+      - name: "RAW_HSP_ACCT_MULT_DRGS"
+      - name: "RAW_IDENTITY_ID_HX"
+      - name: "RAW_PAT_ENC_2"
+      - name: "RAW_CLARITY_DEP_3"
+      - name: "RAW_CL_RSN_FOR_VISIT"
+      - name: "RAW_PAT_ENC_RSN_VISIT"
+      - name: "RAW_CLARITY_DRG"
+      - name: "RAW_F_IP_HSP_ADMISSION"
+      - name: "RAW_PATIENT"
+      - name: "RAW_PAT_ENC_HSP_2"
+      - name: "RAW_HSP_ACCT_BILL_IND"
+      - name: "RAW_HSP_ACCOUNT"
+      - name: "RAW_PAT_ENC"
+      - name: "RAW_CLARITY_ADT"
+      - name: "RAW_PAT_ENC_HSP"
+      - name: "RAW_EPIC_HSP_ACCOUNT"
+      - name: "RAW_CLARITY_HIGH_WT_CMI_BUDGET"
+      - name: "RAW_CLARITY_HIGH_WEIGHT_CMI_BUDGET"
+      - name: "RAW_CLARITY_BILLING_WORK_QUEUE"
+      - name: "RAW_CLARITY_ACCOUNT_HB"
+      - name: "RAW_CLARITY_ACCOUNT_HB_CLASS"
+      - name: "RAW_CLARITY_ZC_SER_RPT_GRP_7"
+      - name: "RAW_CLARITY_LOC"
+      - name: "RAW_PATIENT_RACE"
+      - name: "RAW_CLARITY_DEPARTMENTDIM"
+      - name: "RAW_CLARITY_PATIENT_RACE"
+      - name: "RAW_CLARITY_DEP"
+      - name: "RAW_ZC_DEL_STATUS"
+      - name: "RAW_CLARITY_PREM_QULTY_MSRE_INDCTRS_RFRNCE"
+      - name: "RAW_CLARITY_PATIENT"
+      - name: "RAW_PATIENT_3"
+      - name: "RAW_PATIENT_4"
+      - name: "RAW_CLARITY_ZC_SEX"
+      - name: "RAW_ZC_SEX"
+      - name: "RAW_ZC_COUNTY"
+        description: "RAW_ZC_COUNTY"
+      - name: "RAW_ZC_COUNTRY"
+        description: "RAW_ZC_COUNTRY"
+      - name: "RAW_CLARITY_ZC_STATE"
+        description: "RAW_CLARITY_ZC_STATE"
+      - name: "RAW_ZC_STATE"
+        description: "RAW_ZC_STATE"
+      - name: "RAW_CLARITY_POS"
+        description: "RAW_CLARITY_POS"
+      - name: "RAW_ZC_LANGUAGE"
+        description: "RAW_ZC_LANGUAGE"
+      - name: "RAW_CLARITY_JOB_CLASS"
+        description: "RAW_CLARITY_JOB_CLASS" 
+      - name: "RAW_ZC_ETHNIC_GROUP"
+        description: "RAW_ZC_ETHNIC_GROUP"  
+      - name: "RAW_ZC_REGADDL_PAT_3"
+        description: "RAW_ZC_REGADDL_PAT_3"  
+      - name: "RAW_CLARITY_SER"
+      - name: "RAW_ZC_REF_PROV_TYPE"
+      - name: "RAW_ZC_REF_SOURCE_TYPE"
+      - name: "RAW_ZC_ACTIVE_STATUS_2"
+      - name: "RAW_ZC_PREF_PCP_SEX"
+      - name: "RAW_ZC_STAFF_RESOURCE"
+      - name: "RAW_CLARITY_SER_SPEC"
+      - name: "RAW_CLARITY_EPM"
+      - name: "RAW_IDENTITY_ID_TYPE"
+      - name: "RAW_CLARITY_SER_2"
+      - name: "RAW_CLARITY_SER_DEPT"
+      - name: "RAW_ZC_LICENSE_DISPLAY"
+      - name: "RAW_DATEDIM"
+      - name: "RAW_CLARITY_PAT_ENC_HSP"
+      - name: "RAW_CLARITY_PAT_ENC"
+      - name: "RAW_CLARITY_CLARITY_EDG"
+
+      - name: "RAW_CLARITY_ZC_EDG_CODE_SET"
+
+      - name: "RAW_ZC_EDG_CODE_SET"
+
+      - name: "RAW_EAP_PROD_TRACK"
+      - name: "RAW_CLARITY_CLARITY_EAP"
+      - name: "RAW_CLARITY_ZC_DISCH_DISP"
+      - name: "RAW_PAT_PCP"
+      - name: "RAW_ZC_DISCH_DISP"
+      - name: "RAW_CLARITY_PAT_PCP"
+      - name: "RAW_CLARITY_NHSN_HAI_CAUTI"
+      - name: "RAW_CLARITY_NHSN_HAI_CAUTI_CMS"
+      - name: "RAW_CLARITY_NHSN_HAI_SSI_CMS"
+      - name: "RAW_CLARITY_NHSN_HAI_SSI"
+      - name: "RAW_CLARITY_NHSN_HAI_ALLCDIFF_PAT"
+      - name: "RAW_CLARITY_NHSN_HAI_MRSA"
+      - name: "RAW_CLARITY_NHSN_HAI_MRSA_CMS"
+      - name: "RAW_CLARITY_NHSN_HAI_CLABSI"
+      - name: "RAW_CLARITY_NHSN_HAI_CLABSI_CMS"
+      - name: "RAW_CLARITY_PROVIDER_TYPE"
+      - name: "RAW_CLARITY_ZC_PROV_TYPE"
+      - name: "RAW_CLARITY_PROVIDER_SPECIALTY"
+      - name: "RAW_DATE_DIMENSION"
+      - name: "RAW_ZC_DEP_RPT_GRP_11"
+      - name: "RAW_CL_CHRG_EDIT_RULE"
+      - name: "RAW_ZC_DEP_RPT_GRP_31"
+      - name: "RAW_CLARITY_FIN_GROUPER"
+      - name: "RAW_CLARITY_CV_INJURY_TYPE"
+      - name: "RAW_CLARITY_INJURY_NATURE"
+      - name: "RAW_CLARITY_CV_INJURY_CAUSE"
+      - name: "RAW_CLARITY_BED"
+      - name: "RAW_CLARITY_CV_RTWOBSTACLES"
+      - name: "RAW_CLARITY_CV_RTWRESTRICTIONS"
+      - name: "RAW_CLARITY_FF_CARTS"
+      - name: "RAW_ZC_RECORD_STAT_EPP"
+      - name: "RAW_CLARITY_FC"
+      - name: "RAW_CLARITY_EPP"
+      - name: "RAW_CLARITY_EPP_2"
+      - name: "RAW_CLARITY_CV_RTW"
+      - name: "RAW_CLARITY_CV_CLAIMANT_SEGMENT"
+      - name: "RAW_CLARITY_ZC_EPM_RPT_GRP_17"
+      - name: "RAW_CLARITY_ZC_EPM_RPT_GRP_13"
+      - name: "RAW_CLARITY_EPM_2"
+      - name: "RAW_CLARITY_PHONE_CALL_STATUS"
+        description: "RAW_CLARITY_PHONE_CALL_STATUS"
+        columns:
+            - name: HF_PD_PHONE_CALL_STATUS_DESCRIPTION_2
+              description: "" 
+              tests:
+                - not_null
+            - name: HF_PD_PHONE_CALL_STATUS_DESCRIPTION
+              description: "" 
+              tests:
+                - not_null
+            - name: HF_PD_PHONE_CALL_STATUS_ID_SK
+              description: "" 
+              tests:
+                - not_null
+      - name: "RAW_EDP_PROC_CAT_INFO"
+        description: "RAW_EDP_PROC_CAT_INFO" 
+      - name: "RAW_CLARITY_PREM_PATIENT_SFTY_INDCTR_RFNCE" 
+      - name: "RAW_CLARITY_ACCOUNT_TYPE"
+      - name: "RAW_OB_HSB_DELIVERY"  
+      - name: "RAW_CLARITY_NHSN_HAI_CDIFF_CMS"
+      - name: "RAW_CLARITY_NHSN_HAI_CDIFF"
+      - name: "RAW_BILL_AREA_GROUPER"
+      - name: "RAW_ZC_ARRIV_MEANS"
+        description: "RAW_ZC_ARRIV_MEANS" 
+      - name: "RAW_ZC_ADM_SOURCE"
+        description: "RAW_ZC_ADM_SOURCE"
+      - name: "RAW_ZC_ACCT_BASECLS_HA"
+        description: "RAW_ZC_ACCT_BASECLS_HA" 
+      - name: "RAW_CLARITY_EAP"
+        description: "RAW_CLARITY_EAP"
+      - name: "RAW_CLARITY_EAP_OT"
+        description: "RAW_CLARITY_EAP_OT"
+      - name: "RAW_CLARITY_EDG"
+        description: "RAW_CLARITY_EDG"
+      - name: "RAW_EPIC_CLARITY_ENCOUNTER"
+        description: "RAW_EPIC_CLARITY_ENCOUNTER"
+      - name: "RAW_CLARITY_ZC_PATIENT_RACE"
+      - name: "RAW_CLARITY_ZC_REGADDL_PAT_1"
+      - name: "RAW_OTHER_COMMUNCTN"
+      - name: "RAW_ZC_PATIENT_RACE"
+      - name: "RAW_ZC_REGADDL_PAT_1"
+      - name: "RAW_CLARITY_OTHER_COMMUNCTN"
+      - name: "RAW_CLARITY_SA"
+      - name: "RAW_IDENTITY_ID"
+      - name: "RAW_CLARITY_HCM_EMPLOYEE"
+      - name: "RAW_CLARITY_IDENTITY_SER_ID"
+      - name: "RAW_CLARITY_PREM_SAFETY_INDICATOR_REF"
+      - name: "RAW_CLARITY_PREM_PAT_SAFETY_INDICATOR_90"
+      - name: "RAW_BILL_AREA"
+      - name: "RAW_CLARITY_BILLING_CHARGE_RULE"
+      - name: "RAW_CAREPORT_PAT_ENCOUNTER"
+      - name: "RAW_DRG_CMI"
+      - name: "RAW_BUDGET_ER_VISIT_DAILY"
+      - name: "RAW_SECURITY_CLASS"
+      - name: "RAW_AHRQ_PATIENT_SAFETY_MEASURE" 
+      - name: "RAW_IP_DATA_STORE" 
+      - name: "RAW_OR_LOG"
+      - name: "RAW_ZC_EPI_STATUS"
+      - name: "RAW_ZC_OR_STATUS"
+      - name: "RAW_HSP_ACCT_DX_LIST"
+      - name: "RAW_ZC_PAT_CLASS"
+      - name: "RAW_HSP_ACCT_ADMIT_DX"
+      - name: "RAW_HSP_ACCT_PX_LIST"
+      - name: "RAW_CL_ICD_PX"
+      - name: "RAW_HSP_ACCT_CPT_CODES"
+      - name: "RAW_ARPB_TRANSACTIONS"
+      - name: "RAW_CLARITY_TDL_TRAN"
+      - name: "RAW_CONTACT_DELETE_HX"
+      - name: "RAW_ED_IEV_PAT_INFO"
+      - name: "RAW_ED_IEV_EVENT_INFO"
+      - name: "RAW_ZC_CHIEF_COMPLAINT"
+      - name: "RAW_ED_PAT_STATUS"
+      - name: "RAW_HSP_LD_MOM_CHILD"
+      - name: 'RAW_ZC_APPT_STATUS'
+      - name: "RAW_F_SCHED_APPT"
+      - name: "RAW_EDG_CURRENT_ICD10"
+      - name: "RAW_PAT_ENC_DX"
+      - name: "RAW_HSP_ADMIT_DIAG"
+      - name: "RAW_ZC_HAAG_INCLUDE"
+      - name: "RAW_CL_BED_USE_TYPE"
+      - name: "RAW_CLARITY_DEP_2"
+      - name: "RAW_ZC_BED_USE"
+      - name: "RAW_CLARITY_PG_SURVEY_TEMP"
+      - name: "RAW_CLARITY_PG_QUESTION"
+      - name: "RAW_CLARITY_PG_RESPONSE_ANALYSIS"
+      - name: "RAW_ZC_STAT_ABNORMS"
+      - name: "RAW_RES_VLD_AUDIT"
+      - name: "RAW_TEST_MSTR_DB_MAIN"
+      - name: "RAW_SPEC_TEST_REL"
+      - name: "RAW_RES_DB_MAIN"
+      - name: "RAW_CLARITY_ZC_ACCT_CLASS_HA"
+      - name: "RAW_CLARITY_ZC_PATIENT_STATUS"
+      - name: "RAW_CLARITY_INFECTIONS"
+      - name: "RAW_SPEC_DB_MAIN"
+      - name: "RAW_CLARITY_ORDER_PROC"
+      - name: "RAW_ORDER_PROC"
+      - name: "RAW_IP_FLWSHT_MEAS"
+      - name: "RAW_CLARITY_ZC_SERVICE_GROUPER"
+      - name: "RAW_ORDER_RESULTS"
+      - name: "RAW_IP_FLWSHT_REC"
+      - name: "RAW_CLARITY_PG_RESPONSE_DEMOGRAPHICS"
+      - name: "RAW_CLARITY_PG_RESPONSE_HCAHPS"
+      - name: "RAW_CLARITY_PG_RESPONSE_COMMENTS"
+      - name: "RAW_F_VENT_EPISODES"
+      - name: "RAW_CLARITY_F_PAT_ICU_LOCATION"
+      - name: "RAW_BUDGET_OR_CASE_DAILY"
+      - name: "RAW_ACCOUNT_TRANSACTION"
+      - name: "RAW_INPATIENT_CENSUS"
+      - name: "RAW_V_LOG_BASED"
+      - name: "RAW_CLARITY_ZC_APPT_STATUS"
+      - name: "RAW_CL_PAT_EDU_HISTORY"
+      - name: "RAW_ZC_DISP_ENC_TYPE"
+      - name: "RAW_ORDER_RAD_AUDIT"
+      - name: "RAW_HSD_BASE_CLASS_MAP"
+      - name: "RAW_TEAM_ASSIGNMENT_NEW_NON_ACTIVE_PATIENTS"
+      - name: "RAW_TEAM_ASSIGNMENT_CORRECTION"
+      - name: "RAW_OR_CASE"
+      - name: "RAW_CLARITY_ECL"
+      - name: "RAW_ZC_ECL_MENU"
+      - name: "RAW_ZC_ECL_RECORD_STAT"
+      - name: "RAW_ZC_WHICH_SYSTEM"
+      - name: "RAW_ZC_RECALL_REC_ACC"
+      - name: "RAW_ZC_SUBGRP_EDIT_ACS"
+      - name: "RAW_ZC_ES_RPT_SEC_PNT"
+      - name: "RAW_ZC_RESTRICTED_ACSS"
+      - name: "RAW_ZC_PREREQ_LINK"
+      - name: "RAW_ZC_OR_WOUND_CLASS"
+      - name: "RAW_ANESTHESIA"
+      - name: "RAW_ZC_OR_SERVICE"
+      - name: "RAW_ZC_OR_CANCEL_RSN"
+      - name: "RAW_OR_CASE_ALL_SURG"
+      - name: "RAW_AVAILABILITY"
+      - name: "RAW_FPG_CARTS_ALLOCATION"
+      - name: "RAW_CLARITY_BILL_AREA"
+      - name: "RAW_PAT_OR_ADM_LINK"
+      - name: "RAW_OR_LOG_2"
+      - name: "RAW_OR_LOG_ALL_SURG"
+      - name: "RAW_LAB_CASE_INFO"
+      - name: "RAW_OR_PROC"
+      - name: "RAW_PAT_ADDRESS"
+      - name: "RAW_HSC_SPEC_INFO"
+      - name: "RAW_ZC_OR_PANEL_ROLE"
+      - name: "RAW_V_LOG_PROCEDURES"
+      - name: "RAW_OR_CASE_ORDER_IDS"
+      - name: "RAW_OR_LOG_CASE_TIMES"
+      - name: "RAW_ZC_MAR_RSLT"
+      - name: "RAW_ZC_ADMIN_ROUTE"
+      - name: "RAW_V_CANCER_STAGING"
+      - name: "RAW_TPL_INFO"
+      - name: "RAW_TPL_CYCLES"
+      - name: "RAW_RX_MED_TWO"
+      - name: "RAW_PROBLEM_LIST"
+      - name: "RAW_CLARITY_PRC"
+      - name: "RAW_OTP_INFO"
+      - name: "RAW_ORDER_MEDMIXINFO"
+      - name: "RAW_ORDER_MED"
+      - name: "RAW_ORDER_DX_MED"
+      - name: "RAW_CLARITY_MEDICATION"
+      - name: "RAW_MAR_ADMIN_INFO"
+      - name: "RAW_GROUPER_ITEMS"
+      - name: "RAW_GROUPER_COMPILED_REC_LIST"
+      - name: "RAW_CL_PRL_SS"
+      - name: "RAW_ORDER_LAST_EDIT"
+      - name: "RAW_ACCOUNT"
+      - name: "RAW_PAT_ACCT_CVG"
+      - name: "RAW_F_IP_HSP_SUM_MED_ADMIN"
+      - name: "RAW_F_IP_HSP_SUM_ORDER"
+      - name: "RAW_MONTETRANSFERDATA"
+      - name: "RAW_PRE_AR_CHG"
+      - name: "RAW_PRE_AR_CHG_HX"
+      - name: "FF_AIP_BUDGET"  
+      - name: "RAW_AMBULATORY_REFERRALS_MAPPING"
+      - name: "RAW_PS_CLINICAL_DEPARTMENT_GROUPER"
+      - name: "RAW_ARPB_CLM_SCRB_RSLT"
+      - name: "RAW_ZC_CLM_SCRB_SYSACT"
+      - name: "RAW_ZC_CLM_SCRUB_GROUP"
+      - name: "RAW_CHG_REVIEW_WQ_RULE"
+      - name: "RAW_ZC_CHG_REVIEW_ACT"
+      - name : "RAW_ZC_DELETE_REASON"
+      - name: "RAW_ZC_SKIP_REASON"
+      - name: "RAW_REGADDL_PAT"
+      - name: "RAW_ORDER_PROC_2"
+      - name: "RAW_ORDER_PROC_3"
+      - name: "RAW_ZC_ORDER_TYPE"
+      - name: "RAW_REFERRAL_SOURCE"
+      - name: "RAW_HNO_INFO"
+      - name: "RAW_NOTE_ENC_INFO"
+      - name: "RAW_ZC_CLINICAL_SVC"
+      - name: "RAW_ZC_NOTE_SER"
+  
+      
+
+  - name: "helix_analytics_de_proj_stg"
+    database: HELIX_DB_STG_DEV
+    schema: STG_CLINICAL
+    tables:
+      - name: "STG_F_IP_HSP_SUM_MED_ADMIN"
+      - name: "STG_MHS_CORE_MEASURE"
+      - name: "STG_PRE_AR_CHG_HX"
+      - name: "STG_CLARITY_CDW_REFERRAL_MAPPING"
+      - name: "STG_CLARITY_CDW_FIN_DEPARTMENT_GROUPER_CUSTOM"
+      - name: "STG_CLARITY_FIN_REFERRAL"
+      - name: "STG_CLARITY_CDW_REFERRALFACT"
+      - name: "STG_PSTV_PTHLGY_RSLT"
+      - name: "STG_ORDER_RAD_AUDIT"
+      - name: "STG_HSD_BASE_CLASS_MAP"
+      - name: "STG_IMG_STUDY"
+      - name: "STG_CLR_IMG_STUDY"
+      - name: "STG_IMG_STUDY_VW"
+      - name: "STG_CLARITY_ZC_ANESTHESIA_TYPE"
+      - name: "STG_CLARITY_ZC_CHRG_SOURCE_TAR"
+      - name: "STG_CLARITY_ZC_PHYSICAL_STS"
+      - name: "STG_CLARITY_PRE_AR_SESSION"
+      - name: "STG_CLARITY_CANCER_MED_RAD_TREATMENT"
+      - name: "STG_CLARITY_ORDER_LAST_EDIT"
+      - name: "STG_CLARITY_CANCER_MED_ONC_TREATMENT"
+      - name: "STG_CLARITY_CL_PRL_SS"
+      - name: "STG_CLARITY_GROUPER_COMPILED_REC_LIST"
+      - name: "STG_CLARITY_GROUPER_ITEMS"
+      - name: "STG_CLARITY_MAR_ADMIN_INFO"
+      - name: "STG_CLARITY_MEDICATION"
+      - name: "STG_CLARITY_ORDER_DX_MED"
+      - name: "STG_CLARITY_ORDER_MED"
+      - name: "STG_CLARITY_ORDER_MEDMIXINFO"
+      - name: "STG_CLARITY_OTP_INFO"
+      - name: "STG_CLARITY_PRC"
+      - name: "STG_CLARITY_PROBLEM_LIST"
+      - name: "STG_CLARITY_RX_MED_TWO"
+      - name: "STG_CLARITY_TPL_CYCLES"
+      - name: "STG_CLARITY_TPL_INFO"
+      - name: "STG_CLARITY_V_CANCER_STAGING"
+      - name: "STG_CLARITY_ZC_ADMIN_ROUTE"
+      - name: "STG_CLARITY_ZC_MAR_RSLT"
+      - name: "STG_CLARITY_CLARITY_CANCER_CENTER_PROCEDURE"
+      - name: "STG_CLARITY_CANCER_CENTER_PROCEDURE"
+      - name: "STG_CLARITY_COVERAGE"
+      - name: "STG_IDENTITY_ID_HX"
+      - name: "STG_CLARITY_EDG_CURRENT_ICD10"
+      - name: "STG_CLARITY_HSC_SPEC_INFO"
+      - name: "STG_CLARITY_LAB_CASE_INFO"
+      - name: "STG_CLARITY_OR_CASE_ORDER_IDS"
+      - name: "STG_CLARITY_OR_LOG_ALL_SURG"
+      - name: "STG_CLARITY_OR_LOG_2"
+      - name: "STG_CLARITY_OR_LOG_CASE_TIMES"
+      - name: "STG_OR_LOG"
+      - name: "STG_PRE_AR_CHG"
+      - name: "STG_CLARITY_OR_PROC"
+      - name: "STG_CLARITY_PAT_ADDRESS"
+      - name: "STG_PAT_OR_ADM_LINK"
+      - name: "STG_CLARITY_V_LOG_PROCEDURES"
+      - name: "STG_CLARITY_ZC_OR_PANEL_ROLE"
+      - name: "STG_CLARITY_HB_ACCTHAR"
+      - name: "STG_CISCO_AGENT_PAC_CALL"
+      - name: "STG_CLARITY_DATEDIM"
+      - name: "STG_CISCO_CALL_CENTER_CALLS"
+      - name: "STG_CISCO_CALL_CENTER_CSAT"
+      - name: "STG_CISCO_AGENT_EVENT_DETAIL"
+      - name: "STG_CISCO_CC_STG_SKILL_GROUP"
+      - name: "STG_CLARITY_ZC_EDG_CODE_SET"
+      - name: "STG_CISCO_DIM_CALL_CENTER_SK_GROUP"
+      - name: "STG_CISCO_DIM_CALL_CENTER_QUEUE"
+      - name: "STG_CISCO_CAMPAIGN"
+      - name: "STG_CISCO_CC_SKILL_GROUP"
+      - name: "STG_CISCO_CALL_CENTER_SKILL_GROUP"
+      - name: "STG_CISCO_CALL_CENTER_QUEUE"
+      - name: "STG_CLARITY_EMP_AR_SA"
+      - name: "STG_CISCO_CALL_CENTER_AGENT"
+      - name: "STG_CISCO_CALL_CENTER_IDLE_CODE"
+      - name: "STG_CLARITY_MONTEFIORE_PATIENT_ENCOUNTERS"
+      - name: "STG_CLARITY_CAREPORT_PAT_ENCOUNTER"
+      - name: "STG_CLARITY_ZC_PROD_TYPE"
+      - name: "STG_CLARITY_ZC_PLAN_TYPE"
+      - name: "STG_CLARITY_FIN_INSURANCE_COVERAGE_DIM"
+      - name: "STG_CLARITY_COVERAGEDIM"
+      - name: "STG_CLARITY_ZC_COVERAGE_TYPE"
+      - name: "STG_ORDER_PROC_3"
+      - name: "STG_ORDER_PROC_2"
+      - name: "STG_CHILD_NOTE_INFO"
+      - name: "STG_HNO_INFO"
+      - name: "STG_MMC_CONSULT_TRACK_JOIN_TBL"
+      - name: "STG_ZC_REQUESTED_SPEC"
+      - name: "STG_ORDER_PROC"
+      - name: "STG_CLARITY_EMP"
+      - name: "STG_ZC_NOTE_SER"
+      - name: "STG_REFERRAL_SOURCE"
+      - name: "STG_ZC_ORDER_TYPE"
+      - name: "STG_NOTE_ENC_INFO"
+      - name: "STG_CLARITY_LOC"
+      - name: "STG_ZC_CLINICAL_SVC"
+      - name: "STG_CLARITY_SER"
+        columns:
+          - name: PROV_ID
+            tests:
+              - unique
+              - not_null
+      - name: "STG_PAT_ENC_HSP_1"
+      - name: "STG_PAT_ENC_HSP_2"
+      - name: "STG_CLARITY_BILLING_WORK_QUEUE"
+      - name: "STG_CLARITY_ACCOUNT_HB"
+      - name: "STG_CLARITY_ACCOUNT_HB_CLASS"
+      - name: "STG_CLARITY_FIT_TESTING"
+      - name: "STG_CLARITY_ZC_SER_RPT_GRP_7"
+      - name: "STG_CLARITY_FACILITY"
+      - name: "STG_CLARITY_DEP"
+      - name: "STG_CLARITY_PAT_ENC_HSP"
+      - name: "STG_CLARITY_NHSN_HAI_CDIFF"
+      - name: "STG_CLARITY_NHSN_HAI_CDIFF_CMS"
+      - name: "STG_CLARITY_PSI_IQI_VERSION"
+      - name: "STG_CLARITY_PATIENT"
+      - name: "STG_CLARITY_ZC_RACE"
+      - name: "STG_CLARITY_NHSN_HAI_MRSA"
+      - name: "STG_CLARITY_NHSN_HAI_MRSA_CMS"
+      - name: "STG_CLARITY_NHSN_HAI_CAUTI"
+      - name: "STG_CLARITY_NHSN_HAI_CAUTI_CMS"
+      - name: "STG_CLARITY_NHSN_HAI_SSI"
+      - name: "STG_CLARITY_NHSN_HAI_SSI_CMS"
+      - name: "STG_CLARITY_NHSN_HAI_ALLCDIFF_PAT"
+      - name: "STG_CLARITY_NHSN_HAI_CLABSI"
+      - name: "STG_CLARITY_NHSN_HAI_CLABSI_CMS"
+      - name: "STG_CLARITY_PROVIDER_TYPE"
+      - name: "STG_CLARITY_ZC_PROV_TYPE"
+      - name: "STG_CLARITY_PROVIDER_SPECIALTY"
+      - name: "STG_CLARITY_HIGH_WT_CMI_BUDGET"
+      - name: "STG_CLARITY_HIGH_WEIGHT_CMI_BUDGET"
+      - name: "STG_CLARITY_BILL_AREA"
+      - name: "STG_CLARITY_BILLING_CHARGE_RULE"
+      - name: "STG_CLARITY_CALVARY_PATIENT"
+      - name: "STG_CLARITY_DEPARTMENT_GROUP"
+      - name: "STG_CLARITY_DEPARTMENT_GROUPER"
+      - name: "STG_CLARITY_ZC_DEP_RPT_GRP_31"
+      - name: "STG_CLARITY_ZC_DEP_RPT_GRP_11"
+      - name: "STG_CLARITY_DEPARTMENTDIM"
+        columns:
+          - name: "DepartmentEpicId"
+            tests:
+              - unique
+              - not_null
+      - name: "STG_CLARITY_CV_INJURY_TYPE"
+      - name: "STG_CLARITY_CV_INJURY_NATURE"
+      - name: "STG_CLARITY_CV_INJURY_CAUSE"
+      - name: "STG_DRNAME"
+      - name: "STG_FACILITY"
+      - name: "STG_SECFILE"
+      - name: "STG_STFSTATU"
+      - name: "STG_CLARITY_ECHO_CLINICAL_DIVISION"
+      - name: "STG_CLARITY_ECHO_CLINICAL_PROVIDER"
+      - name: "STG_CLARITY_BED"
+      - name: "STG_CLARITY_ECHO_CLINICAL_DEPARTMENT"
+      - name: "STG_CLARITY_CV_LOCATIONS"
+      - name: "STG_CLARITY_CV_RTWOBSTACLES"
+      - name: "STG_CLARITY_CV_RTWORKSTATUS"
+      - name: "STG_CLARITY_CV_RTWRESTRICTIONS"
+      - name: "STG_CLARITY_FF_CARTS"
+        columns:
+        - name: "CARTS_ALLOCATION_ID_SK"
+          tests:
+            - unique
+            - not_null
+      - name: "STG_CLARITY_FIN_FACT_CARTS_ALLOCATION"
+        columns:
+        - name: "NATIVE_EPIC_PROVIDER_ID"
+          tests:
+            - unique
+            - not_null
+      - name: "STG_CLARITY_EMPLOYEE"
+      - name: "STG_DRG_CMI"
+      - name: "STG_CLARITY_IDENTITY_ID"
+      - name: "STG_CLARITY_IDENTITY_SER_ID"
+        columns:
+          - name: IDENTITY_ID
+            tests:
+              - unique
+              - not_null
+      - name:  "STG_BILL_AREA_GROUPER"
+      - name: "STG_CLARITY_HCM_EMPLOYEE"
+      - name: "STG_CLARITY_SER_DEPT"
+      - name: "STG_CLARITY_ZC_LICENSE_DISPLAY"
+      - name: "STG_CLARITY_EPM"
+      - name: "STG_CLARITY_SER_2"
+      - name: "STG_CLARITY_ZC_REF_PROV_TYPE"
+      - name: "STG_CLARITY_ZC_REF_SOURCE_TYPE"
+      - name: "STG_CLARITY_ZC_ACTIVE_STATUS_2"
+      - name: "STG_CLARITY_ZC_PREF_PCP_SEX"
+      - name: "STG_CLARITY_ZC_STAFF_RESOURCE"
+      - name: "STG_CLARITY_SER_SPEC"
+      - name: "STG_CLARITY_PROVIDER"
+      - name: "STG_CLARITY_IDENTITY_ID_TYPE"
+      - name: "STG_CLARITY_EPP_2"
+      - name: "STG_CLARITY_EPP"
+      - name: "STG_CLARITY_FC"
+      - name: "STG_ZC_RECORD_STAT_EPP"
+      - name: "STG_CLARITY_CV_CLAIMANT_SEGMENT"
+      - name: "STG_CLARITY_COVERAGE_GROUPER"
+      - name: "STG_CLARITY_ZC_EPM_RPT_GRP_17"
+      - name: "STG_CLARITY_ZC_EPM_RPT_GRP_13"
+      - name: "STG_CLARITY_EPM_2"
+      - name: "STG_CLARITY_FIN_COVERAGE_DIM"
+      - name: "STG_CLARITY_GROUPER"
+      - name: "STG_BEAKER_LAB_TEMPLATE"
+      - name: "STG_SURVEY_PATIENT_DETAIL"
+      - name: "STG_BUDGET_OR_CASE_DAILY"
+      - name: "STG_CLARITY_ZC_COUNTY"
+      - name: "STG_ZC_PAT_CLASS"
+      - name: "STG_BEAKER_LABS"
+        description: "STG_CLARITY_ZC_COUNTY"
+        columns:
+          - name: COUNTY_C
+            description: "" 
+            tests:
+              - not_null
+          - name: NAME
+            description: "" 
+            tests:
+              - not_null
+              - unique
+          - name: TITLE
+            description: "" 
+            tests:
+              - not_null
+          - name: ABBR
+            description: "" 
+            tests:
+              - not_null
+          - name: INTERNAL_ID
+            description: "" 
+            tests:
+              - not_null
+      - name: "STG_CLARITY_ZC_COUNTRY"
+        description: "STG_CLARITY_ZC_COUNTRY"
+      - name: "STG_CLARITY_SA"
+      - name: "STG_CLARITY_PREM_QLTY_MEASURE_IND_REF"
+      - name: "STG_CLARITY_ZC_STATE"
+        description: "STG_CLARITY_ZC_STATE"
+      - name: "STG_CLARITY_POS"
+        description: "STG_CLARITY_POS"
+      - name: "STG_DATEDIM"
+      - name: "STG_CLARITY_ZC_DISCH_DISP"
+      - name: "STG_CLARITY_PROCEDUREDIM"
+      - name: "STG_CLARITY_CLARITY_EDG"
+      - name: "STG_CLARITY_PHONE_CALL_STATUS"
+        description: "STG_CLARITY_PHONE_CALL_STATUS"
+        columns:
+            - name: HF_PD_PHONE_CALL_STATUS_DESCRIPTION_2
+              description: "" 
+              tests:
+                - not_null
+            - name: HF_PD_PHONE_CALL_STATUS_DESCRIPTION
+              description: "" 
+              tests:
+                - not_null
+            - name: HF_PD_PHONE_CALL_STATUS_ID_SK
+              description: "" 
+              tests:
+                - not_null      
+      - name: "STG_CLARITY_EDP_PROC_CAT_INFO"
+        description: "STG_CLARITY_EDP_PROC_CAT_INFO"
+      - name: "STG_CLARITY_ZC_ARRIV_MEANS"
+        description: "STG_CLARITY_ZC_ARRIV_MEANS"
+        columns:
+            - name: ARRIVAL_MODE_DESCRIPTION
+              description: "" 
+              tests:
+                - not_null
+            - name: ARRIVAL_MODE_ID_SK
+              description: "" 
+              tests:
+                - not_null
+            - name: NATIVE_ARRIVAL_MODE_ID
+              description: "" 
+              tests:
+                - not_null
+            - name: NATIVE_EPIC_ARRIVAL_MODE_ID
+              description: "" 
+              tests:
+                - not_null
+      - name: "STG_CLARITY_ZC_ADM_SOURCE"
+        description: "STG_CLARITY_ZC_ADM_SOURCE"
+        columns:
+            - name: NATIVE_ADMIT_SOURCE_ID
+              description: "" 
+              tests:
+                - not_null
+            - name: ADMIT_SOURCE_DESCRIPTION
+              description: "" 
+              tests:
+                - not_null
+            - name: ADMIT_SOURCE_ID
+              description: "" 
+              tests:
+                - not_null
+      -  name: "STG_CLARITY_ZC_ACCT_BASECLS_HA"
+         description: "STG_CLARITY_ZC_ACCT_BASECLS_HA"
+         columns:
+            - name: PATIENT_BASE_CLASS_ABBREVIATION
+              description: "" 
+              tests:
+                - not_null
+            - name: PATIENT_BASE_CLASS_CODE
+              description: "" 
+              tests:
+                - not_null
+            - name: PATIENT_BASE_CLASS_DESCRIPTION
+              description: "" 
+              tests:
+                - not_null
+            - name: PATIENT_BASE_CLASS_ID_SK
+              description: "" 
+              tests:
+                - not_null
+      - name: "STG_CLARITY_ZC_PAT_CLASS"
+        description: "STG_CLARITY_ZC_PAT_CLASS"
+        columns:
+            - name: NATIVE_PATIENT_CLASS_ID
+              description: "" 
+              tests:
+                - not_null
+            - name: PATIENT_CLASS_DESCRIPTION
+              description: "" 
+              tests:
+                - not_null
+            - name: TITLE
+              description: "" 
+              tests:
+                - not_null
+            - name: PATIENT_CLASS_ABBREVIATION
+              description: "" 
+              tests:
+                - not_null
+            - name: PATIENT_CLASS_ID_SK
+              description: "" 
+              tests:
+                - not_null
+            - name: PATIENT_BASE_CLASS_ID
+              description: "" 
+              tests:
+                - not_null
+            - name: PATIENT_PATIENT_BASE_CLASS_ID
+              description: "" 
+              tests:
+                - not_null 
+      - name: "STG_CLARITY_PREM_PAT_SAFETY_INDICATOR_REF"
+      - name: "STG_CLARITY_ZC_DISP_ENC_TYPE"
+        description: "STG_CLARITY_ZC_DISP_ENC_TYPE"
+        columns:
+            - name: ENCOUNTER_TYPE_ID_SK
+              description: "" 
+              tests:
+                - not_null
+            - name: NATIVE_ENCOUNTER_TYPE_ID
+              description: "" 
+              tests:
+                - not_null
+                - unique
+            - name: ENCOUNTER_TYPE_DESCRIPTION
+              description: "" 
+              tests:
+                - not_null
+            - name: ENCOUNTER_TYPE_CODE
+              description: "" 
+              tests:
+                - not_null
+      - name: "STG_CLARITY_EAP"
+        description: "STG_CLARITY_EAP"
+        columns:
+            - name: NATIVE_PROCEDURE_CATEGORY_ID
+              description: "" 
+              tests:
+                - not_null
+            - name: ICD9_CODE
+              description: "" 
+              tests:
+                - not_null
+            - name: CPOE_TYPE_ID_SK
+              description: "" 
+              tests:
+                - not_null
+            - name: NATIVE_CPOE_TYPE_ID
+              description: "" 
+              tests:
+                - not_null
+            - name: NON_MED_ORDER_SUB_TYPE_ID
+              description: "" 
+              tests:
+                - not_null
+            - name: CPOE_TYPE_DESCRIPTION
+              description: "" 
+              tests:
+                - not_null
+            - name: CPOE_TYPE_ABBREVIATION
+              description: "" 
+              tests:
+                - not_null
+            - name: ORDER_SUB_TYPE
+              description: "" 
+              tests:
+                - not_null
+      - name: "STG_CLARITY_EAP_OT"
+        description: "STG_CLARITY_EAP_OT"
+        columns:
+            - name: CPT4_CODE
+              description: "" 
+              tests:
+                - not_null
+            - name: ORDER_TYPE
+              description: "" 
+              tests:
+                - not_null
+      - name: "STG_CLARITY_EDG"
+        description: "STG_CLARITY_EDG"
+      - name: "STG_CLARITY_PAT_ENC"
+        description: "STG_CLARITY_PAT_ENC"
+      - name: "STG_CLINICAL_OPVISITS_CPT4_HB"
+      - name: "STG_CLINICAL_OPVISITS_CPT4_PB"
+      - name: "STG_CLINICAL_OPVISITS_CPT4_TDL"
+      - name: "STG_CLINICAL_INPATIENT_CPT4_HB1"
+      - name: "STG_CLINICAL_INPATIENT_CPT4_HB2"
+      - name: "STG_CLINICAL_INPATIENT_CPT4_PB"
+      - name: "STG_CLARITY_ACCOUNT_TYPE"
+      - name: "STG_CLARITY_ZC_LANGUAGE"
+        description: "STG_CLARITY_ZC_LANGUAGE"
+      - name: "STG_CLARITY_JOB_CLASS"
+        description: "STG_CLARITY_JOB_CLASS"
+      - name: "STG_CLARITY_ZC_ETHNIC_GROUP"
+        description: "STG_CLARITY_ZC_ETHNIC_GROUP"
+      - name: "STG_BUDGET_ER_VISIT_DAILY"
+      - name: "STG_AHRQ_PATIENT_SAFETY_INDICATOR"
+      - name: "STG_AHRQ_PATIENT_SAFETY_INDICATOR90"
+      - name: "STG_AHRQ_PATIENT_SAFETY_INDICATOR_OBSERVED_EXPECTED"
+      - name: "STG_CORE_PATIENT_ELEMENT"
+      - name: "STG_CL_CHRG_EDIT_RULE"
+      - name: "STG_IPADC_BUDGET"
+      - name: "STG_PATIENT_ICD_DIAGNOSIS_CODE_ASSIGNMENT"
+      - name: "STG_SECURITY_CLASS"
+      - name: "STG_AHRQ_PATIENT_SAFETY_MEASURE"
+      - name: "STG_PREM_FACILITY_DEMOGRAPHIC"
+      - name: "STG_PREM_READMISSION_UPDATE"
+      - name: "STG_PREM_PT_ICD_PRCDRE_CDE_ASGMTS"
+      - name: "STG_PREM_RESOURCE"
+      - name: "STG_CLINICAL_AMBSURG_ICD10DX"
+      - name: "STG_CLINICAL_AMBSURG_CPT4_HB"
+      - name: "STG_CLINICAL_AMBSURG_CPT4_PB"
+      - name: "STG_CLINICAL_AMBSURG_CPT4"
+      - name: "STG_CLINICAL_ERVISITS_CPT4"
+      - name: "STG_CLINICAL_OPVISITS_CPT4"
+      - name: "STG_CLINICAL_INPATIENTS_CPT4"
+      - name: "STG_CLINICAL_OPVISITS_ICD10DX"
+      - name: "STG_CLINICAL_ERVISITS_ICD10DX"
+      - name: "STG_CLINICAL_INPATIENTS_ICD10DX" 
+      - name: "STG_CLINICAL_AMBSURG_ICD10SX"
+      - name: "STG_CLINICAL_ERVISITS_ICD10SX"
+      - name: "STG_CLINICAL_INPATIENTS_ICD10SX"
+      - name: "STG_CLINICAL_OPVISITS_ICD10DX_HB"
+      - name: "STG_CLINICAL_OPVISITS_ICD10DX_PB"
+      - name: "STG_CLINICAL_OPVISITS_ICD10DX_ENC"
+      - name: "STG_CLINICAL_OPVISITS_ICD10DX_DIAG"
+      - name: "STG_CLINICAL_INPATIENT_CPT4"
+      - name: "STG_CLARITY_ZC_HAAG_INCLUDE"
+      - name: "STG_CLARITY_BED_USE_TYPE"
+      - name: "STG_CLARITY_DEP_2"
+      - name: "STG_AHRQ_ICD_PRCDR_CODE_REF"
+      - name: "STG_DIM_AHRQ_RACE_REFERENCE"
+      - name: "STG_CLARITY_ORDER_RESULTS"
+      - name: STG_CLARITY_ZC_STAT_ABNORMS
+      - name: STG_CLARITY_RES_VLD_AUDIT
+      - name: STG_CLARITY_EST_MSTR_DB_MAIN
+      - name: STG_CLARITY_SPEC_TEST_REL
+      - name: STG_CLARITY_RES_DB_MAIN
+      - name: STG_CLARITY_ADT
+      - name: STG_CLARITY_ZC_ACCT_CLASS_HA
+      - name: STG_CLARITY_ZC_SEX
+      - name: STG_CLARITY_ZC_PATIENT_STATUS
+      - name: STG_CLARITY_INFECTIONS
+      - name: STG_CLARITY_SPEC_DB_MAIN
+      - name: STG_CLARITY_ORDER_PROC
+      - name: STG_CLARITY_HSP_ACCT_DX_LIST
+      - name: STG_CLARITY_IP_FLWSHT_MEAS
+      - name: STG_CLARITY_ZC_SERVICE_GROUPER
+      - name: STG_CLARITY_PG_RESPONSE_DEMOGRAPHICS
+      - name: STG_CLARITY_PG_RESPONSE_HCAHPS
+      - name: STG_CLARITY_PG_RESPONSE_COMMENTS
+      - name: STG_CLARITY_PATIENT_3
+      - name: STG_CLARITY_F_PAT_ICU_LOCATION
+      - name: STG_CLARITY_F_VENT_EPISODES
+      - name: "STG_CLARITY_SURVEY_ANSWER"
+      - name: "STG_CLARITY_PG_SURVEY_TEMP"
+      - name: "STG_CLARITY_SURVEY_QUESTION"
+      - name: "STG_CLARITY_PG_RESPONSE_ANALYSIS"
+      - name: STG_CLARITY_IP_FLWSHT_REC
+      - name: "STG_CLARITY_ZC_PATIENT_RACE"
+      - name: "STG_ACCOUNT_TRANSACTION"
+      - name: "STG_INPATIENT_CENSUS"
+      - name: "STG_PREM_PAT_ZIP_CODE_REF"
+      - name: "STG_PREM_PAT_AGE_REF"
+      - name: "STG_PREM_POINT_OF_ORIGIN_REF"
+      - name: "STG_PREM_PRACTITIONER_REF"
+      - name: "STG_PREM_STNDRD_ADMSN_SRC_REF"
+      - name: "STG_PREM_STNDRD_ADMSN_TYP_REF"
+      - name: "STG_PREM_STNDRD_PAT_TYPE_REF"
+      - name: "STG_INPATIENT_MEASURE"
+      - name: "STG_CLARITY_ZC_APPT_STATUS"
+      - name: "STG_CLARITY_CL_PAT_EDU_HISTORY"
+      - name: "STG_CLARITY_INPATIENT_MEASURE"
+      - name: "STG_CLARITY_INPATIENT_MEASURE_f2"
+      - name: "STG_PREM_AHRQ_REF"
+      - name: "STG_PREM_FACILITY_CHARGE_CODES_REF_SPL"
+      - name: "STG_PREM_HOSPITAL_AQUIRED_CONDITIONS_REF"
+      - name: "STG_PREM_ICD_DIAG_POA_REFERENCE"
+      - name: "STG_PREM_MS_DRG_REFERENCE"
+      - name: "STG_PREM_READMIT"
+      - name: "STG_CLARITY_ECL"
+      - name: "STG_ZC_ECL_MENU"
+      - name: "STG_ZC_ECL_RECORD_STAT"
+      - name: "STG_ZC_WHICH_SYSTEM"
+      - name: "STG_ZC_RECALL_REC_ACC"
+      - name: "STG_ZC_SUBGRP_EDIT_ACS"
+      - name: "STG_ZC_ES_RPT_SEC_PNT"
+      - name: "STG_ZC_RESTRICTED_ACSS"
+      - name: "STG_ZC_PREREQ_LINK"
+      - name: "STG_PREM_CURNT_PROCDRL_TRMNLGY_CPT"
+      - name: "STG_PREM_CLINICAL_FOCUS_GRP_RFRNCE"
+      - name: "STG_PREM_DISCHARGE_STATUS_REFERNCE"
+      - name: "STG_IMG_DECISION_SUP"
+      - name: "STG_CALL_CENTER_AGENT_DETAIL"
+      - name: "STG_CC_AGENT_INTERVAL"
+      - name: "STG_CLARITY_LAND_PSTV_PTHLGY_RSLT"
+      - name: "STG_CLARITY_TEAM_ASSIGNED_PTHLGY_RSLT"
+      - name: "STG_CLARITY_LAND_TEAM_ASSIGNMNT_CRRCTN"
+      - name: "STG_CLARITY_CANCER_COHORT_TREATMENT_FILE_CSV"
+      - name: "STG_CLARITY_PSTV_PTHLGY_RSLT"
+      - name: "STG_CLARITY_CANCER_COHORT_TREATMENT_PROCESSED"
+      - name: "STG_CLARITY_PATIENT_RACE"
+      - name: "STG_FIN_STG_BILLING_TRANS_PB"
+      - name: "STG_MERGEMRN"
+      - name: "STG_MONTETRANSFERDATA"
+      - name: "STG_RES_COMPONENTS"
+      - name: "stg_or_log"
+      - name: "STG_ZC_OR_WOUND_CLASS"
+      - name: "STG_ANESTHESIA"
+      - name: "STG_ZC_OR_SERVICE"
+      - name: "STG_ZC_OR_CANCEL_REASON"
+      - name: "STG_OR_CASE_ALL_SURG"
+      - name: "STG_AHRQ_CLINICAL_FOCUS_GROUP"
+      - name: "STG_AHRQ_PATIENT_CHARGES"
+      - name: "STG_AHRQ_PATIENT_ICD10_DIAGNOSIS_CODE"
+      - name: "STG_AHRQ_PATIENT_ICD10_PROCEDURE_CODE"
+      - name: "STG_AIP_BUDGET"
+      - name: "STG_ARPB_CLM_SCRB_RSLT"
+      - name: "STG_AHRQ_PATIENT_PRACTITIONER"
+      - name: "STG_AHRQ_INPATIENT_MEASURE"
+      - name: "STG_AHRQ_OUTPATIENT_MEASURE"
+      - name: "STG_AHRQ_PATIENT_INDICATORS"
+      - name: "STG_RA_ADM_ICD10"
+      - name: "STG_RA_ADM"
+      - name: "STG_RAD_FACT_ADM"
+      - name: "STG_FPG_CARTS_ALLOCATION"
+      - name: "STG_RAD_FACT_INDX_ADM"
+      - name: "STG_AVAILABILITY"
+      - name: "STG_AHRQ_PATIENT_SAFETY_INDICATORS90"
+  - name: "helix_analytics_de_proj_audit"
+    database: HELIX_DB_META_DEV
+    schema: META_HELIX_PIPELINES 
+    tables:
+      - name: "TASK_METADATA"
+      - name: "TASK_RUN_STATS"
+      - name: "ERROR_STATS"
+      - name: "BATCH_METADATA"
+      - name: "JOB_METADATA"
+      - name: "BATCH_RUN_STATS"
+      - name: "JOB_RUN_STATS"
+
+  - name: "helix_analytics_de_proj_cdw"
+    database: HELIX_DB_CDW_DEV
+    schema: CDW_CLINICAL 
+    tables:   
+      - name: "DIM_AHRQ_STATUS_REFERENCE"   
+      - name: "FACT_AHRQ_PATIENT_ENCOUNTER_CPT"      
+      - name: "DIM_PSI_IQI_VERSION"  
+      - name: "FACT_AHRQ_PATIENT_SAFETY_INDICATOR_90"
+      - name: "DIM_AHRQ_PATIENT_SAFETY_INDICATOR_REFERENCE"    
+      - name: "DIM_ALLERGY_REACTION"
+      - name: "DIM_ECHO_CLINICAL_DIVISION"
+      - name: "DIM_ECHO_CLINICAL_DEPARTMENT"
+      - name: "FACT_PRE_AR_CHARGE_PRODUCTIVITY"
+      - name: "FACT_BILLING_TRANSACTION"
+      - name: "FACT_PRE_AR_CHARGE_DIAGNOSIS"
+      - name: "FACT_PRE_AR_CHARGE_ACTIVITY"
+      - name: "FACT_PRE_AR_CHARGE"
+      - name: "DIM_ORDER_STATUS"
+      - name: "DIM_SPECIALTY"
+      - name: "DIM_RADIOLOGY_STATUS"
+      - name: "DIM_ORDER_PRIORITY"
+      - name: "DIM_EMPLOYEE"
+      - name: "DIM_BILLING_CHARGE_RULE"
+      - name: "DIM_MEDICARE_DRGS"
+      - name: "RPT_ACTIVITY_DETAIL"
+      
+      - name: "AGG_PB_BILL_TRANSACTIONS_MONTHLY"
+      - name: "FACT_BUDGET_INPATIENT_DAILY"
+      - name: "FACT_AHRQ_PATIENT_SAFETY_INDICATOR"
+
+            
+      - name: "FACT_CARTS_ALLOCATION"
+        columns:
+        - name: "ADDRESS_ID_SK"
+          tests:
+            - unique
+            - not_null
+        - name: "NATIVE_EPIC_PATIENT_ID"
+          tests:
+            - unique
+            - not_null
+      - name: "DIM_BILL_AREA"
+      - name: "DIM_BILL_AREA_GROUPER"
+      - name: "DIM_LOOKUPDEPARTMENT"
+      - name: "DIM_LOOKUPDRG"
+      - name: "DIM_XWALKEPICSERVICE"
+      - name: "DIM_LOOKUPFACILITYMASTER"
+      - name: "DIM_HB_ACCTHAR"
+      - name: "DIM_XWALKEPICNURSINGSTATION"
+      - name: "DIM_LOOKUPINPATIENTENCOUNTERTYPE"
+      - name: "DIM_XWALKEPICINPATIENTENCNTRTYPE"
+      - name: "DIM_LOOKUPPAYOR"
+      - name: "DIM_LOOKUP_ACUITY_LEVEL"
+      - name: "DIM_LOOKUPADMITPRIORITY"
+      - name: "DIM_XWALKEPICADMITPRIORITY"
+      - name: "DIM_LOOKUP_PROV_TEAM"
+      - name: "DIM_LOOKUPADMITREFERRALSOURCE"
+      - name: "DIM_XWALKEPICADMITREFERRALSOURCE"
+      - name: "DIM_LOOKUPIPA"
+      - name: "FACT_BILLING_CHARGELINE"
+      - name: "DIM_LOOKUPADMITSOURCE"
+      - name: "DIM_XWALKEPICDISPOSITION"
+      - name: "DIM_LOOKUPREFERRALAGENCY"
+      - name: "DIM_LOOKUPMORTALITYRISK"
+      - name: "DIM_LOOKUPILLNESSSEVERITY"
+      - name: "DIM_LOOKUPINSURANCE"
+      - name: "DIM_XWALKEPICADMITSOURCE"  
+      - name: "DIM_PROCEDURE_CATEGORY"
+      - name: "DIM_NON_MED_ORDER_TYPE"
+      - name: "DIM_PROCEDURE_CODE_TYPE"
+      - name: "DIM_DIAGNOSIS_CATEGORY"
+      - name: "DIM_MARITAL_STATUS"
+      - name: "DIM_PATIENT_STATUS"
+      - name: "DIM_EMPLOYMENT_STATUS"
+      - name: "DIM_PLACE_OF_SERVICE"
+      - name: "DIM_ADMIT_LOCATION_TYPE"
+      - name: "DIM_FACILITY"
+      - name: "DIM_EPIC_APP_STATUS"
+      - name: "DIM_USER"
+      - name: "DIM_SERVICE_AREA"
+      - name: "FACT_FINDING"
+      - name: "FACT_NON_MEDICATION_ORDER"
+      - name: "DIM_CPOE_TYPE"
+      - name: "FACT_ER_ENCOUNTER"
+      - name: "FACT_HIV_LABORATORY_RESULT"
+      - name: "DIM_PATIENT_DIAGNOSIS"
+      - name: "FACT_OUTPATIENT_ENCOUNTER"
+      - name: "FACT_ENCOUNTER_ICD10DX"
+      - name: "FACT_ENCOUNTER_ICD9DX"
+      - name: "DIM_DIAGNOSIS"
+      - name: "DIM_ICD9_DIAGNOSIS_CODE"
+      - name: "DIM_HIV_LAB_TEST"
+      - name: "FACT_LAB"
+      - name: "DIM_DATE"
+      - name: "DIM_PATIENT"
+      - name: "FACT_ER_HIV"
+      - name: "DIM_CALVARY_PATIENT"
+      - name: "FACT_CAREPORT_ENCOUNTER"
+      - name: "DIM_DISPOSITION"
+      - name: "DIM_LOOKUPAPRDRG"
+      - name: "DIM_LOOKUP_SECURITY_CLASS"
+      - name: "DIM_DRG_CMI"
+      - name: "FACT_BUDGET_ER_VISIT_DAILY"
+      - name: "DIM_PAYOR_GROUP"
+      - name: "DIM_XWALK_EPIC_PROVIDER_SPECIALTY"
+      - name: "DIM_XWALK_EPIC_PROVIDER_TYPE"
+      - name: "DIM_MODALITY_CATEGORY"
+      - name: "DIM_PROVIDER_TITLE"
+      - name: "DIM_SECURITY_CLASS"
+      - name: "DIM_PROCEDURE"
+      - name: "DIM_INSURANCE_COVERAGE" 	
+      - name: "DIM_INSURANCE"	
+      - name: "DIM_EPIC_SERVICE"  	
+      - name: "DIM_REFERRAL_AGENCY"	
+      - name: "DIM_EPIC_DISPOSITION"
+      - name: "DIM_DEPARTMENT"
+      - name: "DIM_APPOINTMENT_STATUS"      
+      
+      - name: "DIM_DEPARTMENT_GROUP"
+      - name: "DIM_EPIC_PROVIDERS" 
+      - name: "DIM_EPIC_ADMIT_SOURCE"	 
+      - name: "DIM_OPVISITS_PSYCH_FLAG"	 
+      
+      - name: "DIM_PATIENT_CLASS"
+      - name: "DIM_PAYOR" 
+      - name: "FACT_AMBSURG_ENCOUNTER"   
+      - name: "DIM_ICD10DX"
+      - name: "DIM_IPA"
+      - name: "DIM_DIAGNOSIS_TYPE"
+      - name: "DIM_ILLNESS_SEVERITY"
+      - name: "DIM_MORTALITY_RISK"
+      - name: "DIM_CHARGE_BILLING_SYSTEM"
+      - name: "DIM_ICD10SX"
+      - name: "FACT_OUTPATIENT_ICD10DX_ENCOUNTER"
+      - name: "DIM_CPT4"
+      - name: "DIM_EPIC_PRESENT_ON_ADMISSION"
+      - name: "FACT_INPATIENT_ENCOUNTER"
+      - name: "AGG_ACTIVITY_TIME"
+      - name: "DIM_MERGE_MRN"
+      - name: "DIM_EPIC_ER_PRIORITY"
+      - name: "FACT_APPOINTMENT"
+      - name: "FACT_ONE"
+      - name: "DIM_EPIC_ER_DISPOSITION"
+      - name: "DIM_ARRIVAL_MODE"
+      - name: "DIM_ENCOUNTER_TYPE"
+      - name: "DIM_ER_AREA"
+      - name: "FACT_FPG_CARTS_ALLOCATION"
+      - name: "DIM_ER_PRIORITY"
+      - name: "DIM_ER_DISPOSITION"
+      - name: "DIM_PROVIDER_TYPE_GRANULAR"
+      - name: "DIM_FPSC_SPECIALTY_TYPE"
+      - name: "DIM_ECHO_CLINICAL_PROVIDER"
+      - name: "DIM_APR_DRG"
+      - name: "DIM_ADMIT_SOURCE"
+      - name: "DIM_EPIC_ADMIT_REFERRAL_SOURCE"
+      - name: "DIM_ADMIT_REFERRAL_SOURCE"
+      - name: "DIM_PROV_TEAM"
+      - name: "DIM_EPIC_ADMISSION_PRIORITY"
+      - name: "DIM_ADMISSION_PRIORITY"
+      - name: "DIM_ACUITY_LEVEL"
+      - name: "DIM_EPIC_INPATIENT_ENCNTR_TYPE"
+      - name: "DIM_INPATIENT_ENCOUNTER_TYPE"
+      - name: "DIM_DRG"
+      - name: "DIM_MEDICARE_DRG"
+      - name: "FACT_AHRQ_PATIENT_MEASURE"
+      - name: "DIM_TIME_OF_DAY"
+      - name: "FACT_CALL_CENTER_CALL"
+      - name: "DIM_SURVEY_QUESTION"
+      - name: "DIM_SURVEY_NAME"
+      - name: "DIM_PATIENT_BASE_CLASS"
+      - name: "DIM_ACCOUNT_TRANSACTION"
+      - name: "DIM_ACCOUNT_CLASS"
+      - name: "DIM_ACCOUNT"
+      - name: "FACT_INPATIENT_CENSUS"
+      - name: "FACT_BUDGET_OR_CASE_DAILY"
+      - name: "DIM_COVERAGE_TYPE"
+      - name: "DIM_PLAN_TYPE"
+      - name: "DIM_PRODUCT_TYPE"
+      - name: "DIM_PROVIDER"
+      - name: "DIM_GRANULAR_ETHNICITY"
+      - name: "DIM_NPS_GROUP"
+      - name: "FACT_AHRQ_PATIENT_ENCOUNTER"
+      - name: "DIM_INDX_READMISSION_DIAGNOSIS"
+      - name: "DIM_READM_DIAGNOSIS_INDEX_GROUP_MAP"
+      - name: "DIM_ADMISSION_INDEX_GROUP"
+      - name: "FACT_INPATIENT_MEASURE"
+      - name: "DIM_GRANULAR_RACE"
+      - name: "DIM_FACILITY_CAREUNIT"
+      - name: "DIM_DEPARTMENT_BEDS"
+      - name: "DIM_COUNTRY"
+      - name: "DIM_CLARITY_USER"     
+      - name: "DIM_OR_WOUND_CLASS"
+      - name: "DIM_ANESTHESIA"
+      - name: "DIM_LANGUAGE"
+      - name: "DIM_DECISION_SUPPORT_SCORE"
+      - name: "DIM_APPT_CANCEL_REASON_NATIVE_MAP"
+      - name: "FACT_PATIENT_CANCER_COHORT"
+      - name: "FACT_PATIENT_CANCER_COHORT_PRE"
+      - name: "FACT_PATIENT_CANCER_COHORT_TEAM_ASSIGNMENT"
+      - name: "DIM_CANCER_INTERDISCIPLINARY_TEAM"
+      - name: "FACT_CANCER_CENTER_PROCEDURE"
+      - name: "FACT_CANCER_MED_RAD_TREATMENT"
+      - name: "FACT_CANCER_MED_ONC_TREATMENT"
+      - name: "FACT_CANCER_POSITIVE_PATHOLOGY_RESULT"
+      - name: "DIM_PATIENT_ADDRESS"
+        columns:
+        - name: "ADDRESS_ID_SK"
+          tests:
+            - unique
+            - not_null
+        - name: "NATIVE_EPIC_PATIENT_ID"
+          tests:
+            - unique
+            - not_null
+      - name: "FACT_OR_LOG"
+      - name: "DIM_CANCER_CENTER_DIAGNOSIS"
+      - name: "DIM_CANCER_CENTER_PROCEDURE"
+      - name: "DIM_CANCER_OR_LOCATION"
+      - name: "DIM_AHRQ_DISCH_DT_REF"
+      - name: "DIM_AHRQ_PROCDRL_TRMNLGY_REF"
+      - name: "DIM_AHRQ_PAYOR_REFERENCE"
+      - name: "DIM_AHRQ_ICD10_DX_CODE_REF"
+      - name: "FACT_AGENT_INTERVAL"
+      - name: "DIM_STATE"
+      - name: "DIM_OR_CANCEL_REASON"
+      - name: "DIM_OR_SERVICE"
+      - name: "DIM_OR_SURGEON"
+      - name: "FACT_IMAGE_STUDY"
+      - name: "DIM_CANCER_OCCURRENCE_TYPE"
+      - name: "DIM_PATIENT_ACCOUNT_CLASS"
+      - name: "FACT_CANCER_TIMELINE_EVENT"
+      - name: "DIM_COUNTY"
+      - name: "FACT_AHRQ_CLINICAL_FOCUS_GROUP"
+      - name: "FACT_AHRQ_PATIENT_CHARGES"
+      - name: "FACT_AHRQ_PATIENT_ICD10_DIAGNOSIS_CODE"
+      - name: "FACT_AHRQ_PATIENT_ICD10_PROCEDURE_CODE"
+      - name: "DIM_BILLING_WORK_QUEUE"
+      - name: "DIM_NON_MED_ORDER_CLASS"
+      - name: "FACT_BILLING_PRE_AR_SESH_EXP_MSG"
+      - name: "FACT_PRE_AR_SESSION"
+      - name: "FACT_OR_CASE"
+      - name: "FACT_OR_PROCEDURES"
+      - name: "VW_RA_ALL_ADM_GRP"
+      - name: "VW_PLANNED_ADM_SX"
+      - name: "VW_PLANNED_ADM_DX"
+      - name: "DIM_READMISSION_PLANNED_ADM"
+      - name: "FACT_ENCOUNTER_ICD10SX"
+      - name: "VW_PLANNED_ADM_SX_ICD10"
+      - name: "VW_RA_STG2_F1_READM_G1_5_NEW"
+      - name: "VW_RA_STG2_F1_READM_G6_10_NEW"
+      - name: "VW_LOOKUP_ICD"
+      - name: "FACT_ENCOUNTER_READMISSION_INDX"
+      - name: "DIM_GRP_MEASURE_TYPE"
+      - name: "VW_RA_STG2_F1_ADM_GRP6_10"
+      - name: "VW_RA_STG2_F1_ADM_GRP1_5"
+      - name: "DIM_READMISSION_DISPOSITION_GROUP"
+      - name: "FACT_ENCOUNTER_ICD9SX"
+      - name: "VW_PLANNED_ADM_DX_ICD10"
+      - name: "DIM_PROVIDER_CLINICAL_DEPARTMENT"
+        columns:  
+          - name: "PROVIDER_CLINICAL_DEPT_ID"
+            tests:
+              - unique
+              - not_null
+      - name: "VW_RA_CMS_CAND_ADM"
+      - name: "VW_RA_NON_CMS_CAND_ADM"
+      - name: "VW_RA_CMS_CAND_ICD10_NEW"
+      - name: "VW_RA_NON_CMS_CAND_ICD10_NEW"
+      - name: "DIM_PATIENT_EXPIRY"
+      - name: "DIM_READMISSION_MEASURE_TYPE"
+      - name: "DIM_READMISSION_WINDOW"
+      - name: "FACT_ENCOUNTER_READMISSION_RAD"
+      - name: "FACT_ENCOUNTER_READMISSION_ED"
+      - name: "DIM_WORKERS_COMP_LOCATION"  
+      - name: "DIM_INJURY_TYPE"      
+      - name: "DIM_INJURY_NATURE"
+      - name: "FACT_WORKCOMP_CLAIM"
+      - name: "FACT_RETURN_TO_WORK_WORK_STATUS"
+      - name: "FACT_RETURN_TO_WORK_OBSTACLE"
+      - name: "FACT_RETURN_TO_WORK_RESTRICTION"
+      - name: "DIM_DEPARTMENT_REPORT_GROUP"
+      - name: "DIM_ETHNICITY"
+  - name: "helix_analytics_de_proj_raw_careport"
+    database: HELIX_DB_RAW_DEV
+    schema: RAW_CAREPORT
+    tables:
+      - name: "RAW_CAREPORT_MONTEFIORE_PATIENT_ENCOUNTERS" 

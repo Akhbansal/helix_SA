@@ -1,0 +1,323 @@
+--Model to load incremental data from STG_RA_ADM_ICD10
+
+--if value of materialized is 'table ' it will be a full load else it is 'incremental'
+
+{{ log("Task Name.....:"~model.original_file_path, info=True) }}
+{{ log("Target table name.....:"~this, info=True) }}
+
+{{ config(
+    materialized='incremental',
+    alias='STG_RA_ADM_ICD10',
+    unique_key='',
+    pre_hook=["{{ get_materialization() }}",
+    "{{update_pre_data_load_task_run_stats(
+        source('helix_analytics_de_proj_cdw','FACT_INPATIENT_ENCOUNTER'),
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        var('where_clause_source_col_name')
+    )}}","{{ set_query_tagging() }}", "TRUNCATE TABLE IF EXISTS {{ this }}"],
+    post_hook=[
+    "{{ update_last_updated_timestamp(this,model.original_file_path) }}",   
+    "{{update_post_data_load_task_run_stats(
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        'COMPLETED',
+        'NA',
+        var('where_clause_source_col_name')
+    )}}"
+    ]
+)}}
+
+
+
+WITH STG1 AS (
+	SELECT 
+		IAGRP.INDEX_ADMIT_GROUP_ID_SK,
+		IAGRP.INDEX_ADMIT_GROUP_NAME,
+		DX.ICD10DX_CODE, -- Switch to ICD10 on 10/12
+		DX.ICD10DX_DESCRIPTION, -- Switch to ICD10 on 10/12
+		INP.NATIVE_INPATIENT_ID AS INPATIENT_ID,
+		INP.PATIENT_ID AS PATIENT_ID,
+		INP.INSURANCE_ID AS INSURANCE_ID,
+		LKP_INS.NATIVE_INSURANCE_LINE_OF_BUSINESS_LONG_ID,
+		INP.AGE AS AGE,
+		IADX.ICD_DIAGNOSIS_VERSION_NUMBER,
+		INP.MOTHER_MRN AS MRN,
+		INP.NATIVE_ACCOUNT_NUMBER_ID AS NATIVE_ACCT_NUM_ID,
+		INP.ADMITTED AS NORMALIZEDADMITTED,
+		INP.DISCHARGED AS DISCH_DATE,
+		IPDX.NATIVE_ICD10DX_ID AS PRMRY_ICD_DX_ID,                  -- Switch to ICD10 on 10/12
+		LEAD(INP.NATIVE_INPATIENT_ID, 1) OVER (
+			PARTITION BY MRN ORDER BY INP.NATIVE_INPATIENT_ID
+			) AS NEXT_INPATIENT_ID,
+		LEAD(INP.NATIVE_ACCOUNT_NUMBER_ID, 1) OVER (
+				PARTITION BY MRN ORDER BY INP.NATIVE_ACCOUNT_NUMBER_ID
+				) AS NEXT_NATIVE_ACCT_NUM_ID,
+		LEAD(INP.ADMITTED) OVER (
+				PARTITION BY MRN ORDER BY INP.ADMITTED
+				) AS NEXT_ADM_DATE,
+		LEAD(INP.DISCHARGED) OVER (
+				PARTITION BY MRN ORDER BY INP.DISCHARGED
+				) AS NEXT_DISCH_DATE,
+		LAG(INP.NATIVE_INPATIENT_ID, 1) OVER (
+				PARTITION BY MRN ORDER BY INP.NATIVE_INPATIENT_ID
+				) AS PREV_INPATIENT_ID,
+		LAG(INP.NATIVE_ACCOUNT_NUMBER_ID, 1) OVER (
+				PARTITION BY MRN ORDER BY INP.NATIVE_ACCOUNT_NUMBER_ID
+				) AS PREV_NATIVE_ACCT_NUM_ID,
+		LAG(INP.DISCHARGED) OVER (
+				PARTITION BY MRN ORDER BY INP.DISCHARGED
+				) AS PREV_DISCH_DATE,
+		NULL AS PLANNED_ADM_YN,
+		INP.ER_VISIT_ID AS ER_VISIT_ID,
+		INP.ADMIT_NURSING_STATION_ID AS ADM_NS_ID,
+		INP.DISCHARGE_NURSING_STATION_ID AS DISCH_NS_ID,
+		INP.DISPOSITION_ID AS DISPOSITION_ID,
+		INP.DRG_ID AS DRG_ID,
+		INP.FACILITY_ID AS FACILITY_ID,
+		INP.ADMIT_ATTEND_ID AS ADM_ATTEND_ID,
+		INP.DISCHARGE_ATTEND_ID AS DISCH_ATTEND_ID,
+		INP.SERVICE_ID AS SERVICE_ID
+FROM 
+	{{ source('helix_analytics_de_proj_cdw', 'FACT_INPATIENT_ENCOUNTER') }} INP  
+    LEFT JOIN {{ source('helix_analytics_de_proj_cdw', 'DIM_INSURANCE') }} LKP_INS ON INP.INSURANCE_ID = LKP_INS.INSURANCE_ID
+
+	JOIN (
+		select NATIVE_INPATIENT_ID,ICD10DX_POS,NATIVE_ICD10DX_ID 
+        from (
+		select NATIVE_INPATIENT_ID,ICD10DX_POS,NATIVE_ICD10DX_ID, row_number() 
+        over(partition by NATIVE_INPATIENT_ID order by NATIVE_INPATIENT_ID) as row_num from
+            {{ source('helix_analytics_de_proj_cdw', 'FACT_ENCOUNTER_ICD10DX') }} where NATIVE_DIAGNOSIS_TYPE_ID = 2 ) where row_num=1) IPDX 
+            ON INP.NATIVE_INPATIENT_ID = IPDX.NATIVE_INPATIENT_ID
+	-----------------------------------
+	LEFT JOIN {{ source('helix_analytics_de_proj_cdw', 'DIM_ICD10DX') }} DX
+		ON IPDX.NATIVE_ICD10DX_ID = DX.ICD10DX_ID
+	LEFT JOIN {{ source('helix_analytics_de_proj_cdw', 'DIM_INDX_READMISSION_DIAGNOSIS') }} IADX 
+		ON IPDX.NATIVE_ICD10DX_ID = IADX.ICD_DIAGNOSIS_ID AND IADX.ICD_DIAGNOSIS_VERSION_NUMBER = 10
+	LEFT JOIN {{ source('helix_analytics_de_proj_cdw', 'DIM_READM_DIAGNOSIS_INDEX_GROUP_MAP') }} MAPG 
+		ON IADX.INDEX_ADMIT_ICD_DIAGNOSIS_ID = MAPG.INDEX_ADMIT_ICD_DIAGNOSIS_ID AND IADX.INDEX_ADMIT_GROUP_ID = MAPG.INDEX_ADMIT_GROUP_ID --Added on 8/24
+	LEFT JOIN {{ source('helix_analytics_de_proj_cdw', 'DIM_ADMISSION_INDEX_GROUP') }} IAGRP 
+		ON MAPG.INDEX_ADMIT_GROUP_ID = IAGRP.INDEX_ADMIT_GROUP_ID_SK AND IAGRP.INDEX_ADMIT_GROUP_ID_SK BETWEEN 1 AND 10
+
+	WHERE CAST(INP.DISCHARGED AS DATE) >= TO_DATE('01/01/2011', 'MM/DD/YYYY') AND INP.NATIVE_ACCOUNT_SUBTYPE_ID='N'
+),
+
+C1 as (
+    select distinct i.INPATIENT_ID, '1' as C FROM STG1 i
+    join {{ source('helix_analytics_de_proj_cdw', 'FACT_ENCOUNTER_ICD10SX')}} SX on i.INPATIENT_ID = sx.NATIVE_INPATIENT_ID
+    where exists (
+        select 1 from {{ source('helix_analytics_de_proj_cdw', 'VW_PLANNED_ADM_SX_ICD10')}} VSX
+        WHERE VSX.PLANNED_COND_CODE = 'C' AND SX.ICD10_SX_ID = VSX.ICD10_SX_ID
+    )
+),
+
+C0 as (
+    select INPATIENT_ID, '0' as C from(
+    select distinct i.INPATIENT_ID, '0' as C FROM STG1 i
+    join {{ source('helix_analytics_de_proj_cdw', 'FACT_ENCOUNTER_ICD10SX')}} sx on i.INPATIENT_ID = sx.NATIVE_INPATIENT_ID
+    where NOT exists (
+        select 1 from {{ source('helix_analytics_de_proj_cdw', 'VW_PLANNED_ADM_SX_ICD10')}} VSX
+        WHERE VSX.PLANNED_COND_CODE = 'C' AND SX.ICD10_SX_ID = VSX.ICD10_SX_ID
+    ))
+
+    MINUS
+
+    select distinct i.INPATIENT_ID, '0' as C from STG1 i 
+    join {{ source('helix_analytics_de_proj_cdw', 'FACT_ENCOUNTER_ICD10SX')}} sx on i.INPATIENT_ID = sx.NATIVE_INPATIENT_ID
+    where exists (
+        select 1 from {{ source('helix_analytics_de_proj_cdw', 'VW_PLANNED_ADM_SX_ICD10')}} VSX
+        WHERE VSX.PLANNED_COND_CODE = 'C' AND SX.ICD10_SX_ID = VSX.ICD10_SX_ID)
+),
+
+F1_1 AS (
+    SELECT DISTINCT I.INPATIENT_ID, '1' as F FROM STG1 I
+    JOIN  {{ source('helix_analytics_de_proj_cdw', 'FACT_ENCOUNTER_ICD10SX')}} SX ON I.INPATIENT_ID = SX.NATIVE_INPATIENT_ID
+    WHERE EXISTS 
+        (SELECT 1 FROM {{ source('helix_analytics_de_proj_cdw', 'VW_PLANNED_ADM_SX_ICD10')}} VSX
+        WHERE PLANNED_COND_CODE='F1' AND SX.ICD10_SX_ID = VSX.ICD10_SX_ID)  
+),
+
+F1_0 AS (
+    SELECT DISTINCT INPATIENT_ID, '0' as F FROM 
+    (SELECT DISTINCT I.INPATIENT_ID, '0' AS F FROM STG1 I
+    JOIN {{ source('helix_analytics_de_proj_cdw', 'FACT_ENCOUNTER_ICD10SX')}} SX ON I.INPATIENT_ID = SX.NATIVE_INPATIENT_ID
+    WHERE NOT EXISTS 
+        (SELECT 1 FROM {{ source('helix_analytics_de_proj_cdw', 'VW_PLANNED_ADM_SX_ICD10')}} VSX
+        WHERE PLANNED_COND_CODE='F1' AND SX.ICD10_SX_ID = VSX.ICD10_SX_ID)) 
+    MINUS--TO exclude the INPATIENTID already has matching SX in F1
+
+   ( SELECT DISTINCT I.INPATIENT_ID, '0' AS F -- 0 NOT 1!!! 
+    FROM STG1 I JOIN  {{ source('helix_analytics_de_proj_cdw', 'FACT_ENCOUNTER_ICD10SX')}} SX ON I.INPATIENT_ID = SX.NATIVE_INPATIENT_ID
+    WHERE EXISTS 
+        (SELECT 1 FROM {{ source('helix_analytics_de_proj_cdw', 'VW_PLANNED_ADM_SX_ICD10')}} VSX
+        WHERE PLANNED_COND_CODE='F1' AND SX.ICD10_SX_ID = VSX.ICD10_SX_ID))
+),
+
+D1 AS (
+    SELECT DISTINCT  I.INPATIENT_ID,'1' as D FROM STG1 I
+    JOIN {{ source('helix_analytics_de_proj_cdw', 'FACT_ENCOUNTER_ICD10DX') }} DX ON I.INPATIENT_ID = DX.NATIVE_INPATIENT_ID
+    WHERE DX.DIAGNOSIS_TYPE_ID_SK=2 AND EXISTS 
+        (SELECT 1 FROM {{ source('helix_analytics_de_proj_cdw', 'VW_PLANNED_ADM_DX_ICD10')}} VDX
+        WHERE PLANNED_COND_CODE='D' AND DX.ICD10DX_ID_SK = VDX.ICD10DX_ID)
+
+---added 5/30/23 LA for covid
+    union 
+    select distinct  i.inpatient_id,'2' AS D from STG1 i
+        join {{ source('helix_analytics_de_proj_cdw', 'FACT_ENCOUNTER_ICD10DX') }} dx on i.inpatient_id = dx.NATIVE_INPATIENT_ID
+        where dx.DIAGNOSIS_TYPE_ID_SK=2 and DX.ICD10DX_ID_SK = 400000560--covid dx
+    
+    union 
+    select distinct  i.inpatient_id,'2' AS D FROM STG1 i
+    join {{ source('helix_analytics_de_proj_cdw', 'FACT_ENCOUNTER_ICD10DX') }} dx on i.inpatient_id = dx.NATIVE_INPATIENT_ID
+        where dx.DIAGNOSIS_TYPE_ID_SK=3 and dx.NATIVE_PRESENT_ON_ADMISSION_ID = '1'
+        and DX.ICD10DX_ID_SK = 400000560--covid dx  
+),
+
+D0 AS (
+    SELECT DISTINCT I.INPATIENT_ID, '0' AS D FROM STG1 I
+    JOIN {{ source('helix_analytics_de_proj_cdw', 'FACT_ENCOUNTER_ICD10DX') }} DX ON I.INPATIENT_ID = DX.NATIVE_INPATIENT_ID
+    WHERE DX.DIAGNOSIS_TYPE_ID_SK=2 AND NOT EXISTS 
+        (SELECT 1 FROM {{ source('helix_analytics_de_proj_cdw', 'VW_PLANNED_ADM_DX_ICD10')}} VDX
+        WHERE PLANNED_COND_CODE='D' AND DX.ICD10DX_ID_SK = VDX.ICD10DX_ID) and  DX.ICD10DX_ID_SK <> 400000560
+  
+),
+
+F2_1 AS (
+    SELECT DISTINCT I.INPATIENT_ID, '1' as F2 FROM STG1 I
+    JOIN {{ source('helix_analytics_de_proj_cdw', 'FACT_ENCOUNTER_ICD10DX') }} DX ON I.INPATIENT_ID = DX.NATIVE_INPATIENT_ID
+    WHERE DX.DIAGNOSIS_TYPE_ID_SK = 2 
+    AND EXISTS 
+            (SELECT 1 FROM {{ source('helix_analytics_de_proj_cdw', 'VW_PLANNED_ADM_DX_ICD10')}} VDX
+            WHERE PLANNED_COND_CODE='F2' AND DX.ICD10DX_ID_SK = VDX.ICD10DX_ID)
+    and I.INPATIENT_ID not in (select INPATIENT_ID
+        from   STG1 I JOIN {{ source('helix_analytics_de_proj_cdw', 'FACT_ENCOUNTER_ICD10DX') }} DX ON I.INPATIENT_ID = DX.NATIVE_INPATIENT_ID
+        where  DX.DIAGNOSIS_TYPE_ID_SK= 3 and DX.ICD10DX_ID_SK = 400000560 and DX.NATIVE_PRESENT_ON_ADMISSION_ID ='1')    
+union 
+    SELECT DISTINCT I.INPATIENT_ID, '2' as F2 FROM STG1 I
+    JOIN {{ source('helix_analytics_de_proj_cdw', 'FACT_ENCOUNTER_ICD10DX') }} DX ON I.INPATIENT_ID = DX.NATIVE_INPATIENT_ID
+    where DX.DIAGNOSIS_TYPE_ID_SK = 2 and DX.ICD10DX_ID_SK = 400000560
+union
+    SELECT DISTINCT I.INPATIENT_ID, '2' as F2 FROM STG1 I
+    JOIN {{ source('helix_analytics_de_proj_cdw', 'FACT_ENCOUNTER_ICD10DX') }} DX ON I.INPATIENT_ID = DX.NATIVE_INPATIENT_ID
+    where  DX.DIAGNOSIS_TYPE_ID_SK= 3 and DX.ICD10DX_ID_SK = 400000560 and DX.NATIVE_PRESENT_ON_ADMISSION_ID ='1'
+),
+
+F2_0 AS (
+    SELECT DISTINCT I.INPATIENT_ID, '0' AS F2 FROM STG1 I
+    JOIN {{ source('helix_analytics_de_proj_cdw', 'FACT_ENCOUNTER_ICD10DX') }} DX ON I.INPATIENT_ID = DX.NATIVE_INPATIENT_ID
+    WHERE  DX.DIAGNOSIS_TYPE_ID_SK = 2 AND NOT EXISTS 
+        (SELECT 1 FROM  {{ source('helix_analytics_de_proj_cdw', 'VW_PLANNED_ADM_DX_ICD10')}} VDX
+        WHERE PLANNED_COND_CODE='F2' AND DX.ICD10DX_ID_SK = VDX.ICD10DX_ID) and  DX.ICD10DX_ID_SK <> 400000560
+),
+
+FLAGS AS (
+    SELECT I.INPATIENT_ID,
+    COALESCE(C1.C, C0.C) AS C_SX_YN,
+    COALESCE(D1.D, D0.D) AS D_DX_YN,
+    COALESCE(F1_1.F, F1_0.F) AS F1_SX_YN,
+    COALESCE(F2_1.F2, F2_0.F2) AS F2_DX_YN,
+    FROM
+    STG1 I
+    -- C_SX_YN
+    LEFT JOIN C1 ON C1.INPATIENT_ID = I.INPATIENT_ID
+    LEFT JOIN C0 ON C0.INPATIENT_ID = I.INPATIENT_ID 
+    --F1_SX_YN
+    LEFT JOIN F1_1 ON F1_1.INPATIENT_ID = I.INPATIENT_ID
+    LEFT JOIN F1_0 ON F1_0.INPATIENT_ID = I.INPATIENT_ID
+    --D_DX_YN
+    LEFT JOIN D1 ON D1.INPATIENT_ID = I.INPATIENT_ID
+    LEFT JOIN D0 ON D0.INPATIENT_ID = I.INPATIENT_ID
+    --F2_DX_YN
+    LEFT JOIN F2_0 ON F2_0.INPATIENT_ID = I.INPATIENT_ID
+    LEFT JOIN F2_1 ON F2_1.INPATIENT_ID = I.INPATIENT_ID
+),
+--PLANNED_ADM_YN
+covid as (
+select a.inpatient_id 
+    from STG1 a, {{ source('helix_analytics_de_proj_cdw', 'FACT_ENCOUNTER_ICD10DX') }} b
+    where a.INPATIENT_ID  = b.NATIVE_INPATIENT_ID
+    and b.ICD10DX_ID_SK = 400000560
+    and b.DIAGNOSIS_TYPE_ID_SK = 3--secondary
+    and b.NATIVE_PRESENT_ON_ADMISSION_ID = '1'
+),
+PLAN_ADM_YN AS(
+SELECT Y.INPATIENT_ID, E.PLANNED_ADM_YN
+    FROM FLAGS Y
+    JOIN {{ source('helix_analytics_de_proj_cdw', 'DIM_READMISSION_PLANNED_ADM')}} E
+        ON Y.C_SX_YN=E.C_SX_YN 
+        AND Y.D_DX_YN=E.D_DX_YN
+        AND Y.F1_SX_YN=E.F1_SX_YN
+        AND Y.F2_DX_YN=E.F2_DX_YN
+    join covid a
+        on a.inpatient_id = y.inpatient_id
+union
+SELECT Y.INPATIENT_ID,E.PLANNED_ADM_YN
+    FROM FLAGS Y
+    JOIN {{ source('helix_analytics_de_proj_cdw', 'DIM_READMISSION_PLANNED_ADM')}} E
+        ON Y.C_SX_YN=E.C_SX_YN 
+        AND Y.D_DX_YN=E.D_DX_YN
+        AND Y.F1_SX_YN=E.F1_SX_YN
+        AND Y.F2_DX_YN=E.F2_DX_YN
+    where not exists( select 1 from covid a where a.inpatient_id=y.inpatient_id)
+)
+
+
+SELECT 
+    DISTINCT STG1.INDEX_ADMIT_GROUP_ID_SK AS INDX_ADM_GRP_ID,
+    STG1.INDEX_ADMIT_GROUP_NAME AS INDX_ADM_GRP_NAME,
+    STG1.ICD10DX_CODE as ICD10DXCODE,
+    STG1.ICD10DX_DESCRIPTION as ICD10DXDESC,
+    STG1.INPATIENT_ID AS INPATIENT_ID,
+    STG1.PATIENT_ID AS PATIENT_ID,
+    STG1.INSURANCE_ID AS INSURANCE_ID,
+    -- STG1.NATIVE_INSURANCE_LINE_OF_BUSINESS_LONG_ID,
+    STG1.AGE AS AGE,
+    STG1.ICD_DIAGNOSIS_VERSION_NUMBER AS ICD_DX_VER_NUM,
+    CASE 
+        WHEN STG1.AGE >= 65 AND STG1.NATIVE_INSURANCE_LINE_OF_BUSINESS_LONG_ID = 'MEDICARE FFS' THEN 1
+        ELSE 0
+    END AS CMS_YN,
+    STG1.MRN AS MRN,
+    STG1.NATIVE_ACCT_NUM_ID AS NATIVE_ACCT_NUM_ID,
+    STG1.NORMALIZEDADMITTED as ADM_DATE, 
+    TO_NUMBER(TO_CHAR(STG1.NORMALIZEDADMITTED, 'YYYYMMDD')) AS ADM_DATE_KEY,
+    STG1.DISCH_DATE AS DISCH_DATE,
+    TO_NUMBER(TO_CHAR(STG1.DISCH_DATE, 'YYYYMMDD')) AS DISCH_DATE_KEY,
+    STG1.PRMRY_ICD_DX_ID AS PRMRY_ICD_DX_ID,
+    STG1.NEXT_INPATIENT_ID AS NEXT_INPATIENT_ID,
+    STG1.NEXT_NATIVE_ACCT_NUM_ID AS NEXT_NATIVE_ACCT_NUM_ID,
+    STG1.NEXT_ADM_DATE AS NEXT_ADM_DATE,
+    DATEDIFF( DAY, STG1.NEXT_ADM_DATE, STG1.DISCH_DATE) AS DAYS_TO_NEXT_ADM,
+    STG1.PREV_INPATIENT_ID AS PREV_INPATIENT_ID,
+    STG1.PREV_NATIVE_ACCT_NUM_ID AS PREV_NATIVE_ACCT_NUM_ID,
+    STG1.PREV_DISCH_DATE AS PREV_DISCH_DATE,
+    DATEDIFF( DAY, STG1.NORMALIZEDADMITTED, STG1.PREV_DISCH_DATE) AS DAYS_FROM_PREV_DISCH_DATE,
+    STG1.ER_VISIT_ID AS ER_VISIT_ID,
+    STG1.ADM_NS_ID AS ADM_NS_ID,
+    STG1.DISCH_NS_ID AS DISCH_NS_ID,
+    STG1.DISPOSITION_ID AS DISPOSITION_ID,
+    STG1.DRG_ID AS DRG_ID,
+    STG1.FACILITY_ID AS FACILITY_ID,
+    STG1.ADM_ATTEND_ID AS ADM_ATTEND_ID,
+    STG1.DISCH_ATTEND_ID AS DISCH_ATTEND_ID,
+    STG1.SERVICE_ID AS SERVICE_ID,
+	FL.C_SX_YN AS C_SX_YN,
+    FL.D_DX_YN AS D_DX_YN,
+    FL.F1_SX_YN AS F1_SX_YN,
+    FL.F2_DX_YN AS F2_DX_YN,
+    P.PLANNED_ADM_YN AS PLANNED_ADM_YN,
+    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+    
+FROM 
+    STG1
+
+    --PLANNED_ADM_YN
+    LEFT JOIN FLAGS FL ON FL.INPATIENT_ID = STG1.INPATIENT_ID
+    LEFT JOIN PLAN_ADM_YN P ON P.INPATIENT_ID = STG1.INPATIENT_ID
+
+{% if is_incremental() %}
+    WHERE {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+     ORDER BY STG1.MRN, STG1.DISCH_DATE
+{% endif %}	                  

@@ -1,0 +1,170 @@
+# Name your project! Project names should contain only lowercase characters
+# and underscores. A good package name should reflect your organization's
+# name or the intended use of these models
+name: 'helix_analytics_de_proj'
+version: '1.0.0'
+config-version: 2
+
+# This setting configures which "profile" dbt uses for this project.
+profile: 'default'
+#profile: 'default'
+#profile: 'helix'
+
+# These configurations specify where dbt should look for different types of files.
+# The `model-paths` config, for example, states that models in this project can be
+# found in the "models/" directory. You probably won't need to change these!
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+log-path: "logs"
+
+target-path: "target"  # directory which will store compiled SQL files
+clean-targets:         # directories to be removed by `dbt clean`
+  - "target"
+  - "dbt_packages"
+
+
+# Configuring models
+# Full documentation: https://docs.getdbt.com/docs/configuring-models
+
+# In dbt, the default materialization for a model is a view. This means, when you run 
+# dbt run or dbt build, all of your models will be built as a view in your data platform. 
+# The configuration below will override this setting for models in the example folder to 
+# instead be materialized as tables. Any models you add to the root of the models folder will 
+# continue to be built as views. These settings can be overridden in the individual model files
+# using the `{{ config(...) }}` macro.
+
+
+vars:
+  database: 'DA_HELIX_DB_TEST'
+  raw_schema: ''
+  bronze_schema: ''
+  silver_schema: ''
+  batch_name: ''
+  job_name: ''
+  task_name: ''
+  source_table_name: ''
+  target_table_name: ''
+  type_of_load: 'incremental'
+  where_clause_source_col_name: ''
+  udf_database: "HELIX_DB_ADMIN_DEV"
+  udf_schema: "ADMIN"
+  udf_function: "geocode_address"
+  fact_adm_covid_npg:
+    noofdays_month: 90
+    COMPONENT_ID: "'23411935','23414531','23414536','3450160005','3450140108','4560140119','23411952','6780140161','6781001124'"
+    ORD_VALUE: "'PRESUMPTIVE POSITIVE','POSITIVE','DETECTED'"
+    TEST_ID: "'2341000469','234100072','234100470','2341000475','2341000477','3450160024','3450140051','4560160010','4560140091','4560140090','3450150036','6780140054','6781001120'"
+    ORD_VALUE_E: "'POSITIVE','DETECTED'"
+    REF_BILL_CODE: 'U07.1'
+    FLO_MEAS_ID1: '20312'
+    FLO_MEAS_ID2: "'21542','23204','30423204','30423205','30062','21548','21549','30421552','21552','25886'"
+    FLO_MEAS_ID3: "'20312','20235','21542','23204','30423204','30423205','30062','21548','21549','30421552','21552','25886'"
+    STAT_ABNORMS_C: 1,2
+    RES_VLD_STATUS_C: '9'
+    LastRunDate: '20240610'
+  fact_survey_answer:
+    ServiceAreaId: '10'
+    SurveyType: 'PRESS GANEY'
+    SurveyName_PG: 'PG ANALYSIS'
+    SourceInpatient: 'PRESS GANEY INPATIENT XML'
+    SurveyName_HCAHPS: 'HCAHPS'
+    SurveyName_Comments: 'COMMENTS'
+    SurveyName_Demo: 'DEMOGRAPHICS'
+  fact_impatient_measure:
+    Enc_Type: "'299488924','299841239','338203400','354361032','356067439','367451327','367966001','377720959','387517312'"
+    CMS_HF_Fla: 1
+    VER_NUM: 10
+    ADM_GRP_ID: 6
+    MEASURE_TYPE_ID: "'test'"
+    DIAGNOSISTYPEID: "'test'"
+    Order_Status: 5
+    Proc_Id: '447,385,64779,403,109,14646,102604,72350,425,152334'
+    Pat_Hx_Key: 665606
+    Pat_Hx_Key1: test
+    Pat_Hx_Key2: test
+    Pat_Edu_Flag: 1
+  fact_patient_cancer_cohort:
+    backload_date: '2016-01-01 00:00:00'
+    mv_StartDate: 'NULL'
+    DiagCompName: "'Final Diagnosis Severity'"
+    DefaultTreatmentType: '-1'
+    Unassigned: 1
+    OperProc: 'Operative Procedure for Cancer Removal'
+    MedRad_LIVE_DT: "'20180901'"
+    Surg_LIVE_DT: "'20180801'"
+    OralChimo: 'ORALCHEMO'
+    Rad_VISIT_ID: '575'
+  fact_cancer_med_onc_treatment:
+    OrderStatus: "'4','9'"
+    OralChemo: '105562'
+    MedRoute: '6,11,9,18,30,177,4,117,114,54,79,179,57'
+    ServiceArea: '1,10,1001,1002'
+    EncType: '2508,3,101'
+    MarAction: '1,6,102'
+    BaseGrouper: '101822,408101822'
+  fact_patient_referral:
+    Source_system: "'EPIC'"
+    IS_DEPARTMENT_YN: "'Y'"
+    NONMEDORDERTYPEDESC: "'Outpatient Referral'"
+    NATIVE_SERVICE_AREA_ID: "'10'"
+    NATIVEPROCEDURECODEID: "'117685','66409','107933','55','183715','107462','185','147229','115','66379','181','117605','147277','51','117615','253','66405','97','187','199','117567','99','105432','79','2101001001','117689','93','137','134325','210001005','117711','95','219','155808','107','47','117571','117545','117663','191','157','251','2100010004','67','117','117565','91','213','231','117697','117719','134646','153','117553','304000','117683','117691','117609','143','117705','2101000012','66395','165','134644','66387','134654','117743','117731','261','175','205','43','197','103','215'"
+    Canceled: "'Canceled'"
+    ORDER_END_DT: "DATEADD(SECOND, -1, DATE_TRUNC('MONTH', CURRENT_TIMESTAMP()))"
+    NATIVEPROCEDURECODEID1: "'217','173','243','259','207','135','155','245','117593','149','117681','133','45','209','193','106688','152170','61','169','65','125','117673','87','195','229','117701','117721','117679','235','210101010','66391','69','131','134656','75','189','117551','117595','117695','66383','105','134642','66399','239','117727','257','134650','63','2101000094','117607','183713','221','144937','117599','127','101','117643','145','179','85','144591','144939'"
+    CREATE_END_DT: "DATEADD(SECOND, -1, DATE_TRUNC('MONTH', CURRENT_TIMESTAMP()))"
+    ORDER_START_DT: "DATEADD(MONTH, -8, DATE_TRUNC('MONTH', CURRENT_TIMESTAMP()))"
+    APPTSTATUSID: "(1, 6, 14)"
+    
+
+models:
+  'helix_analytics_de_proj':
+    raw:
+      +database: 'HELIX_DB_RAW_DEV'
+      +schema: 'RAW_EPIC_CLARITY'
+    
+    staging:
+      +materialized: table
+      +transient: false
+      +database: 'HELIX_DB_STG_DEV'
+      +schema: 'STG_CLINICAL'
+
+    cdw:
+      +materialized: table
+      +transient: false
+      +database: 'HELIX_DB_CDW_DEV'
+      +schema: 'CDW_CLINICAL'
+    
+    # audit:
+    #   +transient: false
+    #   +database: 'DA_HELIX_DB_TEST'
+    #   +schema: 'META_HELIX_PIPELINES'
+    # elementary:
+    # +database: 'DA_HELIX_DB_DEV'
+    # +schema: "DBT_KRAKESH"
+  flags:
+  require_explicit_package_overrides_for_builtin_materializations: False
+  source_freshness_run_project_hooks: True
+# {{ generate_schema_name() }}
+snapshots:
+  +transient: false
+  'helix_analytics_de_proj':
+    # +pre-hook:
+    #   - " {{ create_audit_log_table() }}"
+    # +post-hook:
+    #   - " {{ insert_audit_log_record() }} " 
+
+    cdw:
+      +transient: false
+      +database: 'HELIX_DB_CDW_DEV'
+      +schema: 'CDW_CLINICAL'  
+  
+# on-run-start:
+#   - " {{ create_audit_log_table() }}"
+
+on-run-end:
+  - " {{log_dbt_results(results)}} "
+

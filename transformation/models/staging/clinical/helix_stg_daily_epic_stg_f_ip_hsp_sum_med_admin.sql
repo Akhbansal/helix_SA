@@ -1,0 +1,84 @@
+
+--Model to load incremental data from STG_F_IP_HSP_SUM_MED_ADMIN
+
+--if value of materialized is 'table ' it will be a full load else it is 'incremental'
+
+{{ log("Task Name..... :"~model.original_file_path, info=True) }}
+{{ log("Target table name..... :"~this, info=True) }}
+
+{{ config(
+    materialized='incremental',
+    alias='STG_F_IP_HSP_SUM_MED_ADMIN',
+    unique_key='ORDER_MED_ID',
+    pre_hook=["{{ get_materialization() }}",
+    "{{update_pre_data_load_task_run_stats(
+        source('helix_analytics_de_proj_raw', 'RAW_F_IP_HSP_SUM_MED_ADMIN'),
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        ''
+    )}}","{{ set_query_tagging() }}"],
+    post_hook=[
+    "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
+    "{{update_post_data_load_task_run_stats(
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        'COMPLETED',
+        'NA',
+        var('where_clause_source_col_name')
+    )}}"
+    ]
+)}}
+
+
+        
+SELECT 
+    RAW_F_IP_HSP_SUM_MED_ADMIN.ORDER_MED_ID AS ORDER_MED_ID,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.LINE AS LINE,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.TAKEN_DATE AS TAKEN_DATE,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.TAKEN_DATETIME AS TAKEN_DATETIME,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.SCHEDULED_DATETIME AS SCHEDULED_DATETIME,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.SAVED_DATETIME AS SAVED_DATETIME,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.ADMIN_PAT_DEPT_ID AS ADMIN_PAT_DEPT_ID,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.ADMIN_USER_ID AS ADMIN_USER_ID,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.HOSP_ADMSN_DATE AS HOSP_ADMSN_DATE,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.HOSP_DISCH_DATE AS HOSP_DISCH_DATE,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.PAT_ENC_CSN_ID AS PAT_ENC_CSN_ID,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.PAT_ID AS PAT_ID,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.PAT_OVRIDE_ALERT_ID AS PAT_OVRIDE_ALERT_ID,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.MED_OVRIDE_ALERT_ID AS MED_OVRIDE_ALERT_ID,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.MEDICATION_ID AS MEDICATION_ID,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.MED_REQUIRED_SCAN_BOOL AS MED_REQUIRED_SCAN_BOOL,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.MED_SCANNED_BOOL AS MED_SCANNED_BOOL,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.PAT_REQUIRED_SCAN_BOOL AS PAT_REQUIRED_SCAN_BOOL,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.PAT_SCANNED_BOOL AS PAT_SCANNED_BOOL,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.SECONDS_AFTER_SCHEDULED AS SECONDS_AFTER_SCHEDULED,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.MED_HAS_DUE_TIME_BOOL AS MED_HAS_DUE_TIME_BOOL,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.WAS_TIMELY_ADMIN_C AS WAS_TIMELY_ADMIN_C,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.MAR_ACTION_C AS MAR_ACTION_C,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.SECONDS_FROM_SCHEDULED AS SECONDS_FROM_SCHEDULED,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.TIMELY_THRESHOLD_SECONDS AS TIMELY_THRESHOLD_SECONDS,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.ENC_TYPE_C AS ENC_TYPE_C,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.OP_ENC_DATE AS OP_ENC_DATE,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.PROC_ID AS PROC_ID,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.MAR_BLOOD_INFO_LN AS MAR_BLOOD_INFO_LN,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.DISPLAY_NAME AS DISPLAY_NAME,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.PROC_CODE AS PROC_CODE,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.CLIENT_SRC_C AS CLIENT_SRC_C,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.TOTAL_EQUIV_MG_MORPHINE AS TOTAL_EQUIV_MG_MORPHINE,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.OPIOID_ADMIN_END_DATETIME AS OPIOID_ADMIN_END_DATETIME,
+    RAW_F_IP_HSP_SUM_MED_ADMIN.UPDATE_DATE AS UPDATE_DATE,
+    'EPIC' AS DATA_SOURCE_NAME,
+    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+    
+FROM
+    {{ source("helix_analytics_de_proj_raw", "RAW_F_IP_HSP_SUM_MED_ADMIN") }} RAW_F_IP_HSP_SUM_MED_ADMIN
+    
+
+{% if is_incremental() %}
+    WHERE NOT EXISTS (SELECT 1 FROM {{this}} C WHERE lower(RAW_F_IP_HSP_SUM_MED_ADMIN.ORDER_MED_ID) = lower(C.ORDER_MED_ID))
+    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+{% endif %}
+
+        

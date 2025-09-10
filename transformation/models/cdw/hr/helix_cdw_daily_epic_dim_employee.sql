@@ -1,0 +1,99 @@
+
+--Model to load incremental data from DIM_EMPLOYEE
+
+--if value of materialized is 'table ' it will be a full load else it is 'incremental'
+
+{{ log("Task Name..... :"~model.original_file_path, info=True) }}
+{{ log("Target table name..... :"~this, info=True) }}
+
+{{ config(
+    materialized='incremental',
+    alias='DIM_EMPLOYEE',
+    unique_key='EMPLOYEE_NUMBER',
+    pre_hook=["{{ get_materialization() }}",
+    "{{update_pre_data_load_task_run_stats(
+        source('helix_analytics_de_proj_stg', 'STG_CLARITY_EMPLOYEE'),
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        var('where_clause_source_col_name')
+    )}}","{{ set_query_tagging() }}"],
+    post_hook=[
+    "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
+    "{{update_post_data_load_task_run_stats(
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        'COMPLETED',
+        'NA',
+        var('where_clause_source_col_name')
+    )}}"
+    ]
+)}}
+
+
+        
+SELECT 
+    COALESCE(
+            (SELECT MAX(EMPLOYEE_ID_SK)
+            FROM {{ this }}), 0
+    ) + ROW_NUMBER() OVER (ORDER BY STG_CLARITY_IDENTITY_ID.PAT_ID) AS EMPLOYEE_ID_SK,
+    STG_CLARITY_IDENTITY_ID.PAT_ID AS NATIVE_PATIENT_ID,
+    STG_CLARITY_IDENTITY_SER_ID.PROV_ID AS NATIVE_PROVIDER_ID,
+    STG_CLARITY_EMPLOYEE.EMPLOYEE_NO AS EMPLOYEE_NUMBER,
+    STG_CLARITY_EMPLOYEE.VICE_PRESIDENT AS VICE_PRESIDENT,
+    STG_CLARITY_EMPLOYEE.APPROVER AS APPROVER,
+    STG_CLARITY_EMPLOYEE.MANAGER_NAME AS MANAGER_NAME,
+    STG_CLARITY_EMPLOYEE.EMPLOYEE_NAME AS EMPLOYEE_NAME,
+    STG_CLARITY_EMPLOYEE.EMPLOYEE_STATUS AS EMPLOYEE_STATUS,
+    STG_CLARITY_EMPLOYEE.COST_CENTER_NUMBER AS COST_CENTER_NUMBER,
+    STG_CLARITY_EMPLOYEE.COST_CENTER_DESCRIPTION AS COST_CENTER_DESCRIPTION,
+    STG_CLARITY_EMPLOYEE.JOB_TITLE AS JOB_TITLE,
+    STG_CLARITY_EMPLOYEE.EMPLOYEE_GROUP AS EMPLOYEE_GROUP,
+    STG_CLARITY_EMPLOYEE.EMPLOYEE_SUBGROUP AS EMPLOYEE_SUBGROUP,
+    STG_CLARITY_EMPLOYEE.PERSONNEL_AREA AS PERSONNEL_AREA,
+    STG_CLARITY_EMPLOYEE.PERSONNEL_SUBAREA AS PERSONNEL_SUBAREA,
+    STG_CLARITY_EMPLOYEE.ORGANIZATIONAL_UNIT AS ORGANIZATIONAL_UNIT,
+    STG_CLARITY_EMPLOYEE.JOB_CLUSTER AS JOB_CLUSTER,
+    STG_CLARITY_EMPLOYEE.LOA_STATUS AS LOA_STATUS,
+    STG_CLARITY_EMPLOYEE.PATIENT_FACING_FLAG AS PATIENT_FACING_FLAG_YN,
+    STG_CLARITY_EMPLOYEE.HRBP AS HR_MANAGER,
+    STG_CLARITY_EMPLOYEE.HIRE_DATE AS HIRE_DATE,
+    STG_CLARITY_EMPLOYEE.REHIRE_DATE AS REHIRE_DATE,
+    STG_CLARITY_EMPLOYEE.TERMINATION_DATE AS TERMINATION_DATE,
+    STG_CLARITY_EMPLOYEE.EMAIL_ADDRESS AS EMAIL_ADDRESS,
+    STG_CLARITY_EMPLOYEE.FTE_PERCENT AS FTE_PERCENT,
+    STG_CLARITY_EMPLOYEE.FIRST_NAME AS FIRST_NAME,
+    STG_CLARITY_EMPLOYEE.LAST_NAME AS LAST_NAME,
+    STG_CLARITY_EMPLOYEE.ORG_UNIT_NUMBER AS ORG_UNIT_NUMERATOR,
+    STG_CLARITY_EMPLOYEE.DISTRIBUTION_POINT AS DISTRIBUTION_POINT,
+    STG_CLARITY_EMPLOYEE.SENIOR_LEADER AS SENIOR_LEADER,
+    STG_CLARITY_EMPLOYEE.DATE_OF_BIRTH AS BIRTH_DATE,
+    STG_CLARITY_EMPLOYEE.FTE AS FULL_TIME_EMPLOYEE_COUNT,
+    STG_CLARITY_EMPLOYEE.PRIMARY_PHONE AS PRIMARY_PHONE,
+    DIM_PROVIDER.NATIVE_PROVIDER_ID AS PROVIDER_ID,
+    dim_patient.PATIENT_ID_SK AS PATIENT_ID_SK,
+    dim_patient.MRN AS MRN,
+    'EPIC' AS DATA_SOURCE_NAME,
+    STG_CLARITY_EMPLOYEE.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+    
+FROM
+    {{ ref("helix_stg_daily_epic_stg_clarity_employee") }} STG_CLARITY_EMPLOYEE
+    LEFT JOIN {{ ref('helix_stg_daily_epic_stg_clarity_identity_id') }} STG_CLARITY_IDENTITY_ID  
+	ON LPAD(CAST(STG_CLARITY_EMPLOYEE.EMPLOYEE_NO AS STRING), 9, '0') = STG_CLARITY_IDENTITY_ID.IDENTITY_ID AND STG_CLARITY_IDENTITY_ID.identity_type_id = 295
+    LEFT JOIN {{ ref('helix_stg_daily_epic_stg_clarity_identity_ser_id') }} STG_CLARITY_IDENTITY_SER_ID 
+    ON SUBSTR(CAST(STG_CLARITY_EMPLOYEE.EMPLOYEE_NO AS STRING), 3, 9) = STG_CLARITY_IDENTITY_SER_ID.IDENTITY_ID AND STG_CLARITY_IDENTITY_SER_ID.identity_type_id=169
+    LEFT JOIN {{ ref('helix_cdw_daily_epic_dim_patient') }} dim_patient 
+    on dim_patient.NATIVE_PATIENT_ID =  STG_CLARITY_IDENTITY_ID.PAT_ID
+	LEFT JOIN {{ source('helix_analytics_de_proj_cdw','DIM_PROVIDER') }} DIM_PROVIDER 
+    ON DIM_PROVIDER.NATIVE_PROVIDER_ID= STG_CLARITY_IDENTITY_SER_ID.PROV_ID
+
+	
+
+{% if is_incremental() %}
+    WHERE STG_CLARITY_EMPLOYEE.LAST_MODIFIED_DATE > (select COALESCE(max(DIM_EMPLOYEE.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+{% endif %}
+
+        

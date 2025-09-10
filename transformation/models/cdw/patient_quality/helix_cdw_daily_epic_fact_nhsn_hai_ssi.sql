@@ -1,0 +1,100 @@
+
+--Model to load incremental data from FACT_NHSN_HAI_SSI
+
+--if value of materialized is 'table ' it will be a full load else it is 'incremental'
+
+{{ log("Task Name..... :"~model.original_file_path, info=True) }}
+{{ log("Target table name..... :"~this, info=True) }}
+
+{{ config(
+    materialized='incremental',
+    alias='FACT_NHSN_HAI_SSI',
+    unique_key='DEFINITION_SK',
+    pre_hook=["{{ get_materialization() }}",
+    "{{ set_query_tagging() }}",
+    "{{update_pre_data_load_task_run_stats(
+        source('helix_analytics_de_proj_stg', 'STG_CLARITY_NHSN_HAI_SSI'),
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        var('where_clause_source_col_name')
+    )}}"],
+    post_hook=[
+    "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
+    "{{update_post_data_load_task_run_stats(
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        'COMPLETED',
+        'NA',
+        var('where_clause_source_col_name')
+    )}}"
+    ]
+)}}
+
+
+        
+WITH cte AS (
+    
+SELECT
+    STG_CLARITY_NHSN_HAI_SSI.SUMMARY_YEAR_MONTH AS SUMMARY_YEAR_MONTH,
+    STG_CLARITY_NHSN_HAI_SSI.PROCEDURE_COUNT AS PROCEDURE_COUNT,
+    STG_CLARITY_NHSN_HAI_SSI.INFECTION_COUNT AS INFECTION_COUNT,
+    STG_CLARITY_NHSN_HAI_SSI.PREDICTED_INFECTIONS AS PREDICTED_INFECTIONS,
+    STG_CLARITY_NHSN_HAI_SSI.SIR AS STARDARDIZED_INFECTION_RATIO,
+    STG_CLARITY_NHSN_HAI_SSI.SIR_P_VALUE AS SIR_P_VALUE,
+    STG_CLARITY_NHSN_HAI_SSI.SIR_95PCT_CONFIDENCE_INTERVAL AS SIR_95PCT_CONFIDENCE_INTERVAL,
+    STG_CLARITY_NHSN_HAI_SSI.PROCEDURE_CODE AS PROCEDURE_CODE,
+    STG_CLARITY_NHSN_HAI_SSI.NHSN_ORGANIZATION_ID AS NHSN_ORGANIZATION_ID,
+    STG_CLARITY_NHSN_HAI_SSI.FACILITY_TYPE AS FACILITY_TYPE,
+    STG_CLARITY_NHSN_HAI_SSI.TYPE_OF_AFFILIATION AS TYPE_OF_AFFILIATION,
+    STG_CLARITY_NHSN_HAI_SSI.STATE AS STATE,
+    STG_CLARITY_NHSN_HAI_SSI.CCN AS CERTIFIED_CASE_NURSE,
+    STG_CLARITY_NHSN_HAI_SSI.MONTHS AS MONTHS,
+    STG_CLARITY_NHSN_HAI_SSI.SSI_DATE AS SSI_DATE,
+    STG_CLARITY_NHSN_HAI_SSI.FACILITY AS FACILITY,
+    (SELECT CASE WHEN MAX(DEFINITION_SK)=NULL THEN 1 ELSE MAX(DEFINITION_SK)+1 END AS DEFINITION_SK FROM {{this}}) AS DEFINITION_SK,
+    'EPIC' AS DATA_SOURCE_NAME,
+    STG_CLARITY_NHSN_HAI_SSI.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+FROM
+
+    {{ ref("helix_stg_daily_epic_stg_clarity_nhsn_hai_ssi") }} STG_CLARITY_NHSN_HAI_SSI
+    
+UNION
+
+SELECT
+    STG_CLARITY_NHSN_HAI_SSI_CMS.SUMMARY_YEAR_MONTH AS SUMMARY_YEAR_MONTH,
+    STG_CLARITY_NHSN_HAI_SSI_CMS.PROCEDURE_COUNT AS PROCEDURE_COUNT,
+    STG_CLARITY_NHSN_HAI_SSI_CMS.INFECTION_COUNT AS INFECTION_COUNT,
+    STG_CLARITY_NHSN_HAI_SSI_CMS.PREDICTED_INFECTIONS AS PREDICTED_INFECTIONS,
+    STG_CLARITY_NHSN_HAI_SSI_CMS.SIR AS STARDARDIZED_INFECTION_RATIO,
+    STG_CLARITY_NHSN_HAI_SSI_CMS.SIR_P_VALUE AS SIR_P_VALUE,
+    STG_CLARITY_NHSN_HAI_SSI_CMS.SIR_95PCT_CONFIDENCE_INTERVAL AS SIR_95PCT_CONFIDENCE_INTERVAL,
+    STG_CLARITY_NHSN_HAI_SSI_CMS.PROCEDURE_CODE AS PROCEDURE_CODE,
+    STG_CLARITY_NHSN_HAI_SSI_CMS.NHSN_ORGANIZATION_ID AS NHSN_ORGANIZATION_ID,
+    STG_CLARITY_NHSN_HAI_SSI_CMS.FACILITY_TYPE AS FACILITY_TYPE,
+    STG_CLARITY_NHSN_HAI_SSI_CMS.TYPE_OF_AFFILIATION AS TYPE_OF_AFFILIATION,
+    STG_CLARITY_NHSN_HAI_SSI_CMS.STATE AS STATE,
+    STG_CLARITY_NHSN_HAI_SSI_CMS.CCN AS CERTIFIED_CASE_NURSE,
+    STG_CLARITY_NHSN_HAI_SSI_CMS.MONTHS AS MONTHS,
+    STG_CLARITY_NHSN_HAI_SSI_CMS.SSI_DATE AS SSI_DATE,
+    STG_CLARITY_NHSN_HAI_SSI_CMS.FACILITY AS FACILITY,
+    (SELECT CASE WHEN MAX(DEFINITION_SK)=NULL THEN 1 ELSE MAX(DEFINITION_SK)+1 END AS DEFINITION_SK FROM {{this}}) AS DEFINITION_SK,
+    'EPIC' AS DATA_SOURCE_NAME,
+    STG_CLARITY_NHSN_HAI_SSI_CMS.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+FROM
+
+    {{ ref("helix_stg_daily_epic_stg_clarity_nhsn_hai_ssi_cms") }} STG_CLARITY_NHSN_HAI_SSI_CMS
+
+    
+)
+SELECT * FROM cte
+
+{% if is_incremental() %}
+    WHERE cte.LAST_MODIFIED_DATE > (select COALESCE(max(FACT_NHSN_HAI_SSI.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+{% endif %}
+
+        

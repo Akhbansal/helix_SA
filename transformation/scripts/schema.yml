@@ -1,0 +1,86 @@
+<<<<<<< HEAD
+version: 2
+
+models: 
+  - name: "helix_bronze_daily_dataload_stg_parts"
+    columns:
+    - name: p_part_code
+      tests:
+        - not_null
+        - unique
+
+  - name: "helix_bronze_daily_dataload_stg_customers"
+    columns:
+    - name: c_code
+      tests:
+        - not_null
+        - unique
+
+  - name: "helix_bronze_daily_dataload_stg_suppliers"
+    columns:
+    - name: S_SUPP_CODE
+      tests:
+        - not_null
+        - unique
+
+  - name: "helix_bronze_daily_dataload_stg_partssuppliers"
+    columns:
+    - name: PS_SUPP_CODE
+      tests:
+        - not_null
+        - unique
+
+#  - name: "helix_bronze_daily_dataload_stg_order_lineitem_details"
+#    columns:
+#    - name: L_ORDER_LINE_NUMBER
+#      tests:
+#        - not_null
+#        - unique
+
+#    - name: "helix_bronze_daily_dataload_stg_order_lineitem_details" 
+#      tests:
+#        - unique:
+=======
+version: 2
+
+models: 
+  - name: "helix_bronze_daily_dataload_stg_parts"
+    columns:
+    - name: p_part_code
+      tests:
+        - not_null
+        - unique
+
+  - name: "helix_bronze_daily_dataload_stg_customers"
+    columns:
+    - name: c_code
+      tests:
+        - not_null
+        - unique
+
+  - name: "helix_bronze_daily_dataload_stg_suppliers"
+    columns:
+    - name: S_SUPP_CODE
+      tests:
+        - not_null
+        - unique
+
+  - name: "helix_bronze_daily_dataload_stg_partssuppliers"
+    columns:
+    - name: PS_SUPP_CODE
+      tests:
+        - not_null
+        - unique
+
+#  - name: "helix_bronze_daily_dataload_stg_order_lineitem_details"
+#    columns:
+#    - name: L_ORDER_LINE_NUMBER
+#      tests:
+#        - not_null
+#        - unique
+
+#    - name: "helix_bronze_daily_dataload_stg_order_lineitem_details" 
+#      tests:
+#        - unique:
+>>>>>>> d3e5b1676a9ab56bdcde28ad9eb758bebf3f22bc
+#          column_name: "(country_code || order_id)"

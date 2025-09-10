@@ -1,0 +1,307 @@
+
+--Model to load incremental data from STG_CLARITY_FIN_REFERRAL
+
+--if value of materialized is 'table ' it will be a full load else it is 'incremental'
+
+{{ log("Task Name..... :"~model.original_file_path, info=True) }}
+{{ log("Target table name..... :"~this, info=True) }}
+
+{{ config(
+    materialized='incremental',
+    alias='STG_CLARITY_FIN_REFERRAL',
+    unique_key=['NATIVE_REFERRALKEY','NATIVEPATIENTID'],
+    pre_hook=["{{ get_materialization() }}",
+    "{{update_pre_data_load_task_run_stats(
+        source('helix_analytics_de_proj_stg', 'STG_CLARITY_CDW_REFERRALFACT'),
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        var('where_clause_source_col_name')
+    )}}","{{ set_query_tagging() }}"],
+    post_hook=[
+    "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
+    "{{update_post_data_load_task_run_stats(
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        'COMPLETED',
+        'NA',
+        var('where_clause_source_col_name')
+    )}}"
+    ]
+)}}
+
+WITH CTE as (
+    SELECT DISTINCT rf.REFERRALKEY AS NATIVE_REFERRALKEY,
+    pat.PATIENT_ID_SK AS PATIENT_key,
+    pat.NATIVE_PATIENT_ID as NATIVEPATIENTID,
+    CASE 
+        WHEN rf.ENCOUNTEREPICCSN =  op.NATIVE_OP_VISIT_ID THEN  NATIVE_OP_VISIT_ID 
+        WHEN rf.ENCOUNTEREPICCSN = er.NATIVE_ER_VISIT_ID THEN ER_VISIT_ID_SK
+        ELSE NULL END FIRSTENCOUNTERKEY
+    ,CASE 
+        WHEN rf.ENCOUNTEREPICCSN =  op.NATIVE_OP_VISIT_ID THEN  op.NATIVE_OP_VISIT_ID
+        WHEN rf.ENCOUNTEREPICCSN = er.NATIVE_ER_VISIT_ID THEN er.NATIVE_ER_VISIT_ID
+        ELSE NULL END NATIVE_ENCOUNTERCSN ,
+    lp.XWALK_PROVIDERS_EPIC_ID AS Referred_by_Provider_key,
+    lp.NATIVE_PROVIDER_ID AS native_Referred_by_Provider_ID,
+    dep.DEPARTMENT_ID_SK AS ReferredByDepartmentKey,
+    dep.NATIVE_DEPARTMENT_ID AS NATIVE_ReferredByDepartmentID,
+    cp.POS_ID AS native_ReferredByPlaceOfServiceID,
+    lpo.XWALK_PROVIDERS_EPIC_ID as ReferredToProviderKey,
+    lpo.NATIVE_PROVIDER_ID AS native_ReferredToProviderID,
+    da.DEPARTMENT_ID_SK AS ReferredToDepartmentKey,
+    da.NATIVE_DEPARTMENT_ID as native_ReferredToDepartmentID,
+    cop.POS_ID AS native_ReferredToPlaceOfServiceID,
+    rf.ReferredToVendorID AS native_ReferredToVendorID,
+    Db.DEPARTMENT_CODE AS ServiceAreaKey,
+    -- db.NATIVE_SERVICE_AREA_ID,
+    Dc.DEPARTMENT_CODE AS OwningServiceAreaKey,
+    -- dc.NATIVE_SERVICE_AREA_ID AS  native_OwningServiceAreaID,
+    nom.NONMEDORDERID as GeneratedByOrderKey,
+    nom.NATIVENONMEDORDERID AS native_ProcedureOrderId,
+    rf.OrderSetEpicId,
+    cov.INSURANCE_COVERAGE_ID_SK AS PrimaryCoverageKey,
+    cov.NATIVE_COVERAGE_ID AS native_PrimaryCoverageID,
+    ca.INSURANCE_COVERAGE_ID_SK AS SecondaryCoverageKey,
+    ca.NATIVE_COVERAGE_ID AS native_SecondaryCoverageID,
+    cb.INSURANCE_COVERAGE_ID_SK AS TertiaryCoverageKey,
+    cb.NATIVE_COVERAGE_ID AS native_TertiaryCoverageID,
+    dia.DIAGNOSIS_ID_SK AS PrimaryDiagnosisKey,
+    dia.NATIVE_DIAGNOSIS_ID as native_DiagnosisId,
+    lpc.PROCEDURE_ID_SK AS PrimaryProcedureKey,
+    lpc.NATIVE_PROCEDURE_ID AS ProcedureEpicId,
+    rf.CreationDate,
+    rf.StartDate,
+    rf.ExpirationDate,
+    rf.FirstAuthorizationDate,
+    rf.FirstAssignedDate,
+    rf.FirstTriagedDate,
+    rf.LastTriagedDate,
+    rf.FirstCallMadeDate,
+    rf.FirstEncounterCreatedDate,
+    rf.FirstEncounterDate,
+    rf.LastEncounterDate,
+    rf.CloseTheLoopDate,
+    rf.Type,
+    rf.Class,
+    rf.Priority,
+    rf.ReferredToProviderSpecialty,
+    rf.ReferredToDepartmentSpecialty,
+    rf.ReferredToSpecialty,
+    rf.NetworkLevel,
+    rf.FirstReasonForReferral,
+    rf.SecondReasonForReferral,
+    rf.ThirdReasonForReferral,
+    rf.AuthorizedReason,
+    rf.DeniedReason,
+    rf.CloseReason,
+    rf.CancelReason,
+    rf.PendingReason,
+    rf.LeakedReason,
+    rf.Status,
+    rf.StatusReason,
+    rf.SchedulingStatus,
+    rf.CurrentTriageDecision,
+    rf.TriageRejectionReason,
+    rf.TransitionOfCareStatus,
+    rf.ReferralEpicId,
+    rf.ExternalReferralNumber,
+    rf.ReferralAuthorizationNumber,
+    rf.PrimaryCoverageAuthorizationNumber,
+    rf.SecondaryCoverageAuthorizationNumber,
+    rf.TertiaryCoverageAuthorizationNumber,
+    rf.NumberOfRequestedVisits,
+    rf.NumberOfAuthorizedVisits,
+    rf.NumberOfScheduledVisits,
+    rf.NumberOfRemainingVisits,
+    rf.ProfessionalChargeAmount,
+    rf.HospitalChargeAmount,
+    rf.ProfessionalChargeEstimate,
+    rf.HospitalChargeEstimate,
+    rf.CreationInstant,
+    rf.StartInstant,
+    rf.ExpirationInstant,
+    rf.FirstAuthorizationInstant,
+    rf.FirstAssignedInstant,
+    rf.FirstCallMadeInstant,
+    rf.FirstEncounterCreatedInstant,
+    rf.FirstEncounterInstant,
+    rf.LastEncounterInstant,
+    rf.CloseTheLoopInstant,
+    rf.CreationToScheduledDate,
+    rf.CreationToFirstAuthorization,
+    rf.CreationToFirstEncounterDate,
+    rf.ScheduledDateToFirstAuthorization,
+    rf.ScheduledDateToFirstEncounterDate,
+    rf.AuthorizationToScheduledDate,
+    rf.AuthorizationToFirstEncounterDate,
+    rf.StartDateToFirstEncounterDate,
+    rf.Accepted,
+    rf.Rejected,
+    rf.Redirected,
+    rf.GeneratedByOrder,
+    rf.InAnyWorkqueue,
+    rf.IsInternal,
+    rf.LinkedToAnEncounter,
+    rf.IsLeaked,
+    rf.AuthorizedThroughAutoStatusAssignment,
+    rf.IsComplete,
+    rf.IsLoopClosed,
+    rf.DiagnosisNumericId,
+    rf.LAST_MODIFIED_DATE
+    FROM {{ ref('helix_stg_daily_epic_stg_clarity_cdw_referralfact') }} rf
+    LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_PATIENT") }} pat ON pat.NATIVE_PATIENT_ID = rf.PatientEpicId
+    LEFT JOIN (SELECT NATIVE_PROVIDER_ID as NATIVEPROVIDERID, max(XWALK_PROVIDERS_EPIC_ID ) UPD FROM {{ source("helix_analytics_de_proj_cdw", "DIM_EPIC_PROVIDERS") }} GROUP BY NATIVEPROVIDERID ) prov ON prov.NATIVEPROVIDERID = rf.ReferredByProviderID
+    LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_EPIC_PROVIDERS") }} lp ON lp.NATIVE_PROVIDER_ID = prov.NATIVEPROVIDERID AND lp.XWALK_PROVIDERS_EPIC_ID = prov.UPD
+    LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_DEPARTMENT") }} dep ON dep.NATIVE_KEY_ID = to_char(rf.ReferredByDepartmentKey)
+    LEFT JOIN {{ source("helix_analytics_de_proj_stg", "STG_CLARITY_POS") }}   cp ON to_char(cp.POS_ID) = rf.REFERREDBYPLACEOFSERVICEID
+    LEFT JOIN (SELECT NATIVE_PROVIDER_ID as NATIVEPROVIDERID, max( XWALK_PROVIDERS_EPIC_ID) UPD FROM {{ source("helix_analytics_de_proj_cdw", "DIM_EPIC_PROVIDERS") }} GROUP BY NATIVEPROVIDERID ) pro ON pro.NATIVEPROVIDERID = rf.ReferredToProviderID
+    LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_EPIC_PROVIDERS") }} lpo ON lpo.NATIVE_PROVIDER_ID = rf.ReferredToProviderID AND lpo.XWALK_PROVIDERS_EPIC_ID = pro.UPD
+    LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_DEPARTMENT") }} da ON da.NATIVE_KEY_ID = to_char(rf.ReferredToDepartmentKey)
+    LEFT JOIN {{ source("helix_analytics_de_proj_stg", "STG_CLARITY_POS") }} cop ON to_char(cop.POS_ID) = rf.ReferredToPlaceOfServiceID
+    LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_DEPARTMENT") }} db ON db.NATIVE_KEY_ID = to_char(rf.ServiceAreaKey)
+    LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_DEPARTMENT") }} dc ON dc.NATIVE_KEY_ID = to_char(rf.OwningServiceAreaKey)
+    LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_INSURANCE_COVERAGE") }} cov ON cov.NATIVE_KEY_ID = to_char(rf.PrimaryCoverageKey)
+    LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_INSURANCE_COVERAGE") }} ca ON ca.NATIVE_KEY_ID = to_char(rf.SecondaryCoverageKey)
+    LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_INSURANCE_COVERAGE") }} cb ON cb.NATIVE_KEY_ID = to_char(rf.TertiaryCoverageKey)
+    LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_DIAGNOSIS") }} dia ON dia.NATIVE_DIAGNOSIS_ID = rf.DiagnosisEpicId
+    LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_PROCEDURE") }} lpc ON lpc.NATIVE_PROCEDURE_ID = rf.ProcedureEpicId
+    LEFT JOIN (SELECT  NATIVE_NON_MED_ORDER_ID as NATIVENONMEDORDERID, max(NON_MED_ORDER_ID_SK) NONMEDORDERID FROM {{ source("helix_analytics_de_proj_cdw", "FACT_NON_MEDICATION_ORDER") }} WHERE   DATA_SOURCE_NAME={{ var('fact_patient_referral')['Source_system'] }} GROUP BY NATIVENONMEDORDERID ) nom  ON nom.NATIVENONMEDORDERID = rf.ProcedureOrderEpicId 
+    LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "FACT_OUTPATIENT_ENCOUNTER") }} op ON op.NATIVE_OP_VISIT_ID = rf.ENCOUNTEREPICCSN
+    LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "FACT_ER_ENCOUNTER") }} er ON er.NATIVE_ER_VISIT_ID= rf.ENCOUNTEREPICCSN
+)
+
+
+
+        
+SELECT 
+      COALESCE(
+            (SELECT MAX(REFERRAL_KEY) 
+            FROM {{ this }}), 0
+        ) + ROW_NUMBER() OVER (ORDER BY CTE.NATIVE_REFERRALKEY) AS REFERRAL_KEY,
+    CTE.NATIVE_REFERRALKEY AS NATIVE_REFERRALKEY,
+    CTE.PATIENT_KEY AS PATIENT_KEY,
+    CTE.NATIVEPATIENTID AS NATIVEPATIENTID,
+    CTE.FIRSTENCOUNTERKEY AS FIRSTENCOUNTERKEY,
+    CTE.NATIVE_ENCOUNTERCSN AS NATIVE_ENCOUNTERCSN,
+    CTE.REFERRED_BY_PROVIDER_KEY AS REFERRED_BY_PROVIDER_KEY,
+    CTE.NATIVE_REFERRED_BY_PROVIDER_ID AS NATIVE_REFERRED_BY_PROVIDER_ID,
+    CTE.REFERREDBYDEPARTMENTKEY AS REFERREDBYDEPARTMENTKEY,
+    CTE.NATIVE_REFERREDBYDEPARTMENTID AS NATIVE_REFERREDBYDEPARTMENTID,
+    CTE.NATIVE_REFERREDBYPLACEOFSERVICEID AS NATIVE_REFERREDBYPLACEOFSERVICEID,
+    CTE.REFERREDTOPROVIDERKEY AS REFERREDTOPROVIDERKEY,
+    CTE.NATIVE_REFERREDTOPROVIDERID AS NATIVE_REFERREDTOPROVIDERID,
+    CTE.REFERREDTODEPARTMENTKEY AS REFERREDTODEPARTMENTKEY,
+    CTE.NATIVE_REFERREDTODEPARTMENTID AS NATIVE_REFERREDTODEPARTMENTID,
+    CTE.NATIVE_REFERREDTOPLACEOFSERVICEID AS NATIVE_REFERREDTOPLACEOFSERVICEID,
+    CTE.native_ReferredToVendorID AS NATIVE_REFERREDTOVENDORID,
+    CTE.SERVICEAREAKEY AS SERVICEAREAKEY,
+    -- CTE.NATIVE_SERVICE_AREA_ID AS NATIVE_SERVICE_AREA_ID,
+    CTE.OWNINGSERVICEAREAKEY AS OWNINGSERVICEAREAKEY,
+    -- CTE.NATIVE_OWNINGSERVICEAREAID AS NATIVE_OWNINGSERVICEAREAID,
+    CTE.GENERATEDBYORDERKEY AS GENERATEDBYORDERKEY,
+    CTE.NATIVE_PROCEDUREORDERID AS NATIVE_PROCEDUREORDERID,
+    CTE.ORDERSETEPICID AS ORDERSETEPICID,
+    CTE.PRIMARYCOVERAGEKEY AS PRIMARYCOVERAGEKEY,
+    CTE.NATIVE_PRIMARYCOVERAGEID AS NATIVE_PRIMARYCOVERAGEID,
+    CTE.SECONDARYCOVERAGEKEY AS SECONDARYCOVERAGEKEY,
+    CTE.NATIVE_SECONDARYCOVERAGEID AS NATIVE_SECONDARYCOVERAGEID,
+    CTE.TERTIARYCOVERAGEKEY AS TERTIARYCOVERAGEKEY,
+    CTE.NATIVE_TERTIARYCOVERAGEID AS NATIVE_TERTIARYCOVERAGEID,
+    CTE.PRIMARYDIAGNOSISKEY AS PRIMARYDIAGNOSISKEY,
+    CTE.NATIVE_DIAGNOSISID AS NATIVE_DIAGNOSISID,
+    CTE.PRIMARYPROCEDUREKEY AS PRIMARYPROCEDUREKEY,
+    CTE.PROCEDUREEPICID AS PROCEDUREEPICID,
+    CTE.CREATIONDATE AS CREATIONDATE,
+    CTE.STARTDATE AS STARTDATE,
+    CTE.EXPIRATIONDATE AS EXPIRATIONDATE,
+    CTE.FIRSTAUTHORIZATIONDATE AS FIRSTAUTHORIZATIONDATE,
+    CTE.FIRSTASSIGNEDDATE AS FIRSTASSIGNEDDATE,
+    CTE.FIRSTTRIAGEDDATE AS FIRSTTRIAGEDDATE,
+    CTE.LASTTRIAGEDDATE AS LASTTRIAGEDDATE,
+    CTE.FIRSTCALLMADEDATE AS FIRSTCALLMADEDATE,
+    CTE.FIRSTENCOUNTERCREATEDDATE AS FIRSTENCOUNTERCREATEDDATE,
+    CTE.FIRSTENCOUNTERDATE AS FIRSTENCOUNTERDATE,
+    CTE.LASTENCOUNTERDATE AS LASTENCOUNTERDATE,
+    CTE.CLOSETHELOOPDATE AS CLOSETHELOOPDATE,
+    CTE.TYPE AS TYPE,
+    CTE.CLASS AS CLASS,
+    CTE.PRIORITY AS PRIORITY,
+    CTE.REFERREDTOPROVIDERSPECIALTY AS REFERREDTOPROVIDERSPECIALTY,
+    CTE.REFERREDTODEPARTMENTSPECIALTY AS REFERREDTODEPARTMENTSPECIALTY,
+    CTE.REFERREDTOSPECIALTY AS REFERREDTOSPECIALTY,
+    CTE.NETWORKLEVEL AS NETWORKLEVEL,
+    CTE.FIRSTREASONFORREFERRAL AS FIRSTREASONFORREFERRAL,
+    CTE.SECONDREASONFORREFERRAL AS SECONDREASONFORREFERRAL,
+    CTE.THIRDREASONFORREFERRAL AS THIRDREASONFORREFERRAL,
+    CTE.AUTHORIZEDREASON AS AUTHORIZEDREASON,
+    CTE.DENIEDREASON AS DENIEDREASON,
+    CTE.CLOSEREASON AS CLOSEREASON,
+    CTE.CANCELREASON AS CANCELREASON,
+    CTE.PENDINGREASON AS PENDINGREASON,
+    CTE.LEAKEDREASON AS LEAKEDREASON,
+    CTE.STATUS AS STATUS,
+    CTE.STATUSREASON AS STATUSREASON,
+    CTE.SCHEDULINGSTATUS AS SCHEDULINGSTATUS,
+    CTE.CURRENTTRIAGEDECISION AS CURRENTTRIAGEDECISION,
+    CTE.TRIAGEREJECTIONREASON AS TRIAGEREJECTIONREASON,
+    CTE.TRANSITIONOFCARESTATUS AS TRANSITIONOFCARESTATUS,
+    CTE.REFERRALEPICID AS REFERRALEPICID,
+    CTE.EXTERNALREFERRALNUMBER AS EXTERNALREFERRALNUMBER,
+    CTE.REFERRALAUTHORIZATIONNUMBER AS REFERRALAUTHORIZATIONNUMBER,
+    CTE.PRIMARYCOVERAGEAUTHORIZATIONNUMBER AS PRIMARYCOVERAGEAUTHORIZATIONNUMBER,
+    CTE.SECONDARYCOVERAGEAUTHORIZATIONNUMBER AS SECONDARYCOVERAGEAUTHORIZATIONNUMBER,
+    CTE.TERTIARYCOVERAGEAUTHORIZATIONNUMBER AS TERTIARYCOVERAGEAUTHORIZATIONNUMBER,
+    CTE.NUMBEROFREQUESTEDVISITS AS NUMBEROFREQUESTEDVISITS,
+    CTE.NUMBEROFAUTHORIZEDVISITS AS NUMBEROFAUTHORIZEDVISITS,
+    CTE.NUMBEROFSCHEDULEDVISITS AS NUMBEROFSCHEDULEDVISITS,
+    CTE.NUMBEROFREMAININGVISITS AS NUMBEROFREMAININGVISITS,
+    CTE.PROFESSIONALCHARGEAMOUNT AS PROFESSIONALCHARGEAMOUNT,
+    CTE.HOSPITALCHARGEAMOUNT AS HOSPITALCHARGEAMOUNT,
+    CTE.PROFESSIONALCHARGEESTIMATE AS PROFESSIONALCHARGEESTIMATE,
+    CTE.HOSPITALCHARGEESTIMATE AS HOSPITALCHARGEESTIMATE,
+    CTE.CREATIONINSTANT AS CREATIONINSTANT,
+    CTE.STARTINSTANT AS STARTINSTANT,
+    CTE.EXPIRATIONINSTANT AS EXPIRATIONINSTANT,
+    CTE.FIRSTAUTHORIZATIONINSTANT AS FIRSTAUTHORIZATIONINSTANT,
+    CTE.FIRSTASSIGNEDINSTANT AS FIRSTASSIGNEDINSTANT,
+    CTE.FIRSTCALLMADEINSTANT AS FIRSTCALLMADEINSTANT,
+    CTE.FIRSTENCOUNTERCREATEDINSTANT AS FIRSTENCOUNTERCREATEDINSTANT,
+    CTE.FIRSTENCOUNTERINSTANT AS FIRSTENCOUNTERINSTANT,
+    CTE.LASTENCOUNTERINSTANT AS LASTENCOUNTERINSTANT,
+    CTE.CLOSETHELOOPINSTANT AS CLOSETHELOOPINSTANT,
+    CTE.CREATIONTOSCHEDULEDDATE AS CREATIONTOSCHEDULEDDATE,
+    CTE.CREATIONTOFIRSTAUTHORIZATION AS CREATIONTOFIRSTAUTHORIZATION,
+    CTE.CREATIONTOFIRSTENCOUNTERDATE AS CREATIONTOFIRSTENCOUNTERDATE,
+    CTE.SCHEDULEDDATETOFIRSTAUTHORIZATION AS SCHEDULEDDATETOFIRSTAUTHORIZATION,
+    CTE.SCHEDULEDDATETOFIRSTENCOUNTERDATE AS SCHEDULEDDATETOFIRSTENCOUNTERDATE,
+    CTE.AUTHORIZATIONTOSCHEDULEDDATE AS AUTHORIZATIONTOSCHEDULEDDATE,
+    CTE.AUTHORIZATIONTOFIRSTENCOUNTERDATE AS AUTHORIZATIONTOFIRSTENCOUNTERDATE,
+    CTE.STARTDATETOFIRSTENCOUNTERDATE AS STARTDATETOFIRSTENCOUNTERDATE,
+    CTE.ACCEPTED AS ACCEPTED,
+    CTE.REJECTED AS REJECTED,
+    CTE.REDIRECTED AS REDIRECTED,
+    CTE.GENERATEDBYORDER AS GENERATEDBYORDER,
+    CTE.INANYWORKQUEUE AS INANYWORKQUEUE,
+    CTE.ISINTERNAL AS ISINTERNAL,
+    CTE.LINKEDTOANENCOUNTER AS LINKEDTOANENCOUNTER,
+    CTE.ISLEAKED AS ISLEAKED,
+    CTE.AUTHORIZEDTHROUGHAUTOSTATUSASSIGNMENT AS AUTHORIZEDTHROUGHAUTOSTATUSASSIGNMENT,
+    CTE.ISCOMPLETE AS ISCOMPLETE,
+    CTE.ISLOOPCLOSED AS ISLOOPCLOSED,
+    CTE.DIAGNOSISNUMERICID AS DIAGNOSISNUMERICID,
+    'EPIC' AS DATA_SOURCE_NAME,
+    CTE.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+    
+FROM
+    CTE
+    
+
+{% if is_incremental() %}
+    WHERE CTE.LAST_MODIFIED_DATE > (select COALESCE(max(STG_CLARITY_FIN_REFERRAL.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+{% endif %}
+
+        

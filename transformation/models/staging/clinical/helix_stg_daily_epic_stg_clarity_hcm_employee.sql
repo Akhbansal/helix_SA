@@ -1,0 +1,81 @@
+
+--Model to load incremental data from STG_CLARITY_HCM_EMPLOYEE
+
+--if value of materialized is 'table ' it will be a full load else it is 'incremental'
+
+{{ log("Task Name..... :"~model.original_file_path, info=True) }}
+{{ log("Target table name..... :"~this, info=True) }}
+
+{{ config(
+    materialized='incremental',
+    alias='STG_CLARITY_HCM_EMPLOYEE',
+    unique_key="EMPLOYEE_NO",
+    pre_hook=["{{ get_materialization() }}",
+    "{{update_pre_data_load_task_run_stats(
+        source('helix_analytics_de_proj_raw', 'RAW_CLARITY_HCM_EMPLOYEE'),
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        var('where_clause_source_col_name')
+    )}}","{{ set_query_tagging() }}"],
+    post_hook=[
+    "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
+    "{{update_post_data_load_task_run_stats(
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        'COMPLETED',
+        'NA',
+        var('where_clause_source_col_name')
+    )}}"
+    ]
+)}}
+
+
+        
+SELECT 
+    RAW_CLARITY_HCM_EMPLOYEE.EMPLOYEE_NO AS EMPLOYEE_NO,
+    RAW_CLARITY_HCM_EMPLOYEE.VICE_PRESIDENT AS VICE_PRESIDENT,
+    RAW_CLARITY_HCM_EMPLOYEE.APPROVER AS APPROVER,
+    RAW_CLARITY_HCM_EMPLOYEE.MANAGER_NAME AS MANAGER_NAME,
+    RAW_CLARITY_HCM_EMPLOYEE.EMPLOYEE_NAME AS EMPLOYEE_NAME,
+    RAW_CLARITY_HCM_EMPLOYEE.EMPLOYEE_STATUS AS EMPLOYEE_STATUS,
+    RAW_CLARITY_HCM_EMPLOYEE.COST_CENTER_NUMBER AS COST_CENTER_NUMBER,
+    RAW_CLARITY_HCM_EMPLOYEE.COST_CENTER_DESCRIPTION AS COST_CENTER_DESCRIPTION,
+    RAW_CLARITY_HCM_EMPLOYEE.JOB_TITLE AS JOB_TITLE,
+    RAW_CLARITY_HCM_EMPLOYEE.EMPLOYEE_GROUP AS EMPLOYEE_GROUP,
+    RAW_CLARITY_HCM_EMPLOYEE.EMPLOYEE_SUBGROUP AS EMPLOYEE_SUBGROUP,
+    RAW_CLARITY_HCM_EMPLOYEE.PERSONNEL_AREA AS PERSONNEL_AREA,
+    RAW_CLARITY_HCM_EMPLOYEE.PERSONNEL_SUBAREA AS PERSONNEL_SUBAREA,
+    RAW_CLARITY_HCM_EMPLOYEE.ORGANIZATIONAL_UNIT AS ORGANIZATIONAL_UNIT,
+    RAW_CLARITY_HCM_EMPLOYEE.JOB_CLUSTER AS JOB_CLUSTER,
+    RAW_CLARITY_HCM_EMPLOYEE.LOA_STATUS AS LOA_STATUS,
+    RAW_CLARITY_HCM_EMPLOYEE.PATIENT_FACING_FLAG AS PATIENT_FACING_FLAG_YN,
+    RAW_CLARITY_HCM_EMPLOYEE.HRBP AS HRBP,
+    RAW_CLARITY_HCM_EMPLOYEE.HIRE_DATE AS HIRE_DATE,
+    RAW_CLARITY_HCM_EMPLOYEE.REHIRE_DATE AS REHIRE_DATE,
+    RAW_CLARITY_HCM_EMPLOYEE.TERMINATION_DATE AS TERMINATION_DATE,
+    RAW_CLARITY_HCM_EMPLOYEE.EMAIL_ADDRESS AS EMAIL_ADDRESS,
+    RAW_CLARITY_HCM_EMPLOYEE.FTE_PERCENT AS FTE_PERCENT,
+    RAW_CLARITY_HCM_EMPLOYEE.FIRST_NAME AS FIRST_NAME,
+    RAW_CLARITY_HCM_EMPLOYEE.LAST_NAME AS LAST_NAME,
+    RAW_CLARITY_HCM_EMPLOYEE.ORG_UNIT_NUMBER AS ORG_UNIT_NUMERATOR,
+    RAW_CLARITY_HCM_EMPLOYEE.DISTRIBUTION_POINT AS DISTRIBUTION_POINT,
+    RAW_CLARITY_HCM_EMPLOYEE.SENIOR_LEADER AS SENIOR_LEADER,
+    RAW_CLARITY_HCM_EMPLOYEE.Date_Of_Birth AS BIRTH_DATE,
+    RAW_CLARITY_HCM_EMPLOYEE.FTE AS FULL_TIME_EMPLOYEE_COUNT,
+    RAW_CLARITY_HCM_EMPLOYEE.PRIMARY_PHONE AS PRIMARY_PHONE,
+    'EPIC' AS DATA_SOURCE_NAME,
+    RAW_CLARITY_HCM_EMPLOYEE.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+    
+FROM
+    {{ source("helix_analytics_de_proj_raw_hcm", "RAW_CLARITY_HCM_EMPLOYEE") }} RAW_CLARITY_HCM_EMPLOYEE
+    
+
+{% if is_incremental() %}
+    WHERE RAW_CLARITY_HCM_EMPLOYEE.LAST_MODIFIED_DATE > (select COALESCE(max(STG_CLARITY_HCM_EMPLOYEE.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+{% endif %}
+
+        

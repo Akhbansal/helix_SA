@@ -1,0 +1,73 @@
+
+--Model to load incremental data from STG_CLARITY_BILLING_CHARGE_RULE
+
+--if value of materialized is 'table ' it will be a full load else it is 'incremental'
+
+{{ log("Task Name..... :"~model.original_file_path, info=True) }}
+{{ log("Target table name..... :"~this, info=True) }}
+
+{{ config(
+    materialized='incremental',
+    alias='STG_CLARITY_BILLING_CHARGE_RULE',
+    unique_key="NATIVE_CHARGE_RULE_ID",
+    pre_hook=["{{ get_materialization() }}",
+    "{{ set_query_tagging() }}",
+    "{{update_pre_data_load_task_run_stats(
+        source('helix_analytics_de_proj_raw', 'RAW_CLARITY_BILLING_CHARGE_RULE'),
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        var('where_clause_source_col_name')
+    )}}"],
+    post_hook=[
+    "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
+    "{{update_post_data_load_task_run_stats(
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        'COMPLETED',
+        'NA',
+        var('where_clause_source_col_name')
+    )}}"
+    ]
+)}}
+
+
+        
+SELECT 
+    RAW_CLARITY_BILLING_CHARGE_RULE.CHARGE_RULE_ID AS CHARGE_RULE_ID,
+    RAW_CLARITY_BILLING_CHARGE_RULE.NATIVE_CHARGE_RULE_ID AS NATIVE_CHARGE_RULE_ID,
+    RAW_CLARITY_BILLING_CHARGE_RULE.RULE_NAME AS RULE_NAME,
+    RAW_CLARITY_BILLING_CHARGE_RULE.DISPLAY_NAME AS DISPLAY_NAME,
+    RAW_CLARITY_BILLING_CHARGE_RULE.NATIVE_RPT_DISPLAY_PP_ID AS NATIVE_RPT_DISPLAY_PP_ID,
+    RAW_CLARITY_BILLING_CHARGE_RULE.RULE_DESCRIPTION_STRING AS RULE_DESCRIPTION_STRING,
+    RAW_CLARITY_BILLING_CHARGE_RULE.PERF_MEASURE_CODE AS PERF_MEASURE_CODE,
+    RAW_CLARITY_BILLING_CHARGE_RULE.PERF_MEASURE_DESCRIPTION AS PERF_MEASURE_DESCRIPTION,
+    RAW_CLARITY_BILLING_CHARGE_RULE.RULE_RETURN_TYPE_CODE AS RULE_RETURN_TYPE_CODE,
+    RAW_CLARITY_BILLING_CHARGE_RULE.RULE_RETURN_TYPE_DESCRIPTION AS RULE_RETURN_TYPE_DESCRIPTION,
+    RAW_CLARITY_BILLING_CHARGE_RULE.NETWORKED_INI AS NETWORKED_INI,
+    RAW_CLARITY_BILLING_CHARGE_RULE.NETWORKED_ITEM AS NETWORKED_ITEM,
+    RAW_CLARITY_BILLING_CHARGE_RULE.OVRIDE_STATUS_CODE AS OVRIDE_STATUS_CODE,
+    RAW_CLARITY_BILLING_CHARGE_RULE.OVRIDE_STATUS_DESCRIPTION AS OVRIDE_STATUS_DESCRIPTION,
+    RAW_CLARITY_BILLING_CHARGE_RULE.OVERRIDE_CONTEXT AS OVERRIDE_CONTEXT,
+    RAW_CLARITY_BILLING_CHARGE_RULE.NATIVE_OVRIDE_PARENT_ID AS NATIVE_OVRIDE_PARENT_ID,
+    RAW_CLARITY_BILLING_CHARGE_RULE.OVRIDE_INSTANT_TIME AS OVRIDE_INSTANT_TIME,
+    RAW_CLARITY_BILLING_CHARGE_RULE.IS_OVERRIDABLE_YN AS IS_OVERRIDABLE_YN,
+    RAW_CLARITY_BILLING_CHARGE_RULE.RULE_ACTIVITY AS RULE_ACTIVITY,
+    RAW_CLARITY_BILLING_CHARGE_RULE.NATIVE_RULE_PATLIST_COL_ID AS NATIVE_RULE_PATLIST_COL_ID,
+    RAW_CLARITY_BILLING_CHARGE_RULE.EFFECTIVE_DATE AS EFFECTIVE_DATE,
+    RAW_CLARITY_BILLING_CHARGE_RULE.DESCRIPTION AS DESCRIPTION,
+    'EPIC' AS DATA_SOURCE_NAME,
+    RAW_CLARITY_BILLING_CHARGE_RULE.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+    
+FROM
+    {{ source("helix_analytics_de_proj_raw", "RAW_CLARITY_BILLING_CHARGE_RULE") }} RAW_CLARITY_BILLING_CHARGE_RULE
+    
+
+{% if is_incremental() %}
+    WHERE RAW_CLARITY_BILLING_CHARGE_RULE.LAST_MODIFIED_DATE > (select COALESCE(max(STG_CLARITY_BILLING_CHARGE_RULE.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+{% endif %}
+
+        

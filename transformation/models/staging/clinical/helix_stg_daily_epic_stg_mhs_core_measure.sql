@@ -1,0 +1,183 @@
+
+--Model to load incremental data from STG_MHS_CORE_MEASURE
+
+--if value of materialized is 'table ' it will be a full load else it is 'incremental'
+
+{{ log("Task Name..... :"~model.original_file_path, info=True) }}
+{{ log("Target table name..... :"~this, info=True) }}
+
+{{ config(
+    materialized='incremental',
+    alias='STG_MHS_CORE_MEASURE',
+    unique_key=['AS_OF_DATE','DEPARTMENT_ID'],
+    pre_hook=["{{ get_materialization() }}",
+    "{{update_pre_data_load_task_run_stats(
+        source('helix_analytics_de_proj_cdw', 'DIM_FACILITY_CAREUNIT'),
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        var('where_clause_source_col_name')
+    )}}","{{ set_query_tagging() }}"],
+    post_hook=[
+    "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
+    "{{update_post_data_load_task_run_stats(
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        'COMPLETED',
+        'NA',
+        var('where_clause_source_col_name')
+    )}}"
+    ]
+)}}
+
+WITH BCMA AS (
+
+SELECT
+  DEPD.CARE_UNIT_ID
+, DD.DATE_KEY
+, 11002 AS METRIC_ID_1 /* IP BCMA PATIENT SCANNING */
+, SUM(FACT.PAT_SCANNED_BOOL) AS NUMER_1
+, SUM(FACT.PAT_REQUIRED_SCAN_BOOL) AS DENOM_1
+, CASE 
+    WHEN SUM(FACT.PAT_REQUIRED_SCAN_BOOL) > 0 THEN 
+    ROUND(SUM(FACT.PAT_SCANNED_BOOL)/SUM(FACT.PAT_REQUIRED_SCAN_BOOL),2)*100 
+    ELSE 0 
+END BCMA
+, DEPD.LAST_MODIFIED_DATE
+FROM
+
+{{ref('helix_stg_daily_epic_stg_f_ip_hsp_sum_med_admin')}} FACT
+LEFT OUTER JOIN {{source('helix_analytics_de_proj_cdw','DIM_FACILITY_CAREUNIT')}} DEPD ON DEPD.NATIVE_DEPARTMENT_ID = FACT.ADMIN_PAT_DEPT_ID AND DEPD.IS_DEPARTMENT_YN='Y'
+LEFT OUTER JOIN {{source('helix_analytics_de_proj_cdw','DIM_DATE')}} DD ON DD.ACTUAL_DATE = FACT.TAKEN_DATE
+
+WHERE
+FACT.TAKEN_DATE >= TO_DATE('20200101', 'YYYYMMDD') /* EXTRACT DATE FILTER */ 
+AND FACT.ADMIN_PAT_DEPT_ID IS NOT NULL /* FILTER NULL DEPARTMENTS FOR FACILITY EXCLUSIONS */
+GROUP BY
+DEPD.CARE_UNIT_ID
+,DD.DATE_KEY, DEPD.LAST_MODIFIED_DATE
+ ),
+
+
+CPOE AS (
+SELECT
+DEPD.CARE_UNIT_ID 
+, DD.DATE_KEY
+, 11000 as METRIC_ID_1 /* IP CLARITY CPOE */
+, SUM(FACT.CPOE_BOOL) AS NUMER_1
+, COUNT(1) AS DENOM_1
+, ROUND(CASE WHEN COUNT(1) >0 THEN SUM(FACT.CPOE_BOOL)/ COUNT(1) ELSE 0 END,2)*100 AS CPOE
+, DEPD.LAST_MODIFIED_DATE
+FROM
+{{ref('helix_stg_daily_epic_stg_f_ip_hsp_sum_order')}} FACT
+LEFT OUTER JOIN {{ref('helix_stg_daily_epic_stg_d_prov_primary_hierarchy')}} SER ON FACT.ORDERING_PROV_ID = SER.PROV_ID
+LEFT OUTER JOIN {{source('helix_analytics_de_proj_cdw','DIM_FACILITY_CAREUNIT')}} DEPD ON DEPD.NATIVE_DEPARTMENT_ID = FACT.ORDER_PAT_DEPT_ID AND DEPD.IS_DEPARTMENT_YN='Y'
+LEFT OUTER JOIN {{source('helix_analytics_de_proj_cdw','DIM_DATE')}} DD ON DD.ACTUAL_DATE = FACT.ORDER_DATE
+WHERE
+FACT.ORDER_DATE >= TO_DATE('20200101', 'YYYYMMDD')   /* EXTRACT DATE FILTER */ 
+AND FACT.ORDER_PAT_DEPT_ID IS NOT NULL /* FILTER NULL DEPARTMENTS FOR FACILITY EXCLUSIONS */
+
+GROUP BY 
+DEPD.CARE_UNIT_ID 
+,DD.DATE_KEY, DEPD.LAST_MODIFIED_DATE
+),
+
+
+MU AS (
+SELECT 
+DEPD.CARE_UNIT_ID 
+,DAT.DATE_KEY
+,SUM(FACT.OBJ_H321_NUMER_BOOL) AS NUMER_1
+,SUM(FACT.OBJ_H321_DENOM_BOOL) AS DENOM_1
+,CASE 
+WHEN SUM(FACT.OBJ_H321_DENOM_BOOL) > 0 
+THEN ROUND(SUM(FACT.OBJ_H321_NUMER_BOOL)/SUM(FACT.OBJ_H321_DENOM_BOOL)*100,2) ELSE 0 END AS DISPLAY_VALUE
+, DEPD.LAST_MODIFIED_DATE
+FROM {{ref('helix_stg_daily_epic_stg_f_mu_obj_eh_placed_order')}} FACT
+LEFT JOIN {{source('helix_analytics_de_proj_cdw','DIM_FACILITY_CAREUNIT')}}  DEPD ON DEPD.NATIVE_DEPARTMENT_ID= FACT.DEPARTMENT_ID AND DEPD.IS_DEPARTMENT_YN = 'Y'
+LEFT JOIN {{source('helix_analytics_de_proj_cdw','DIM_DATE')}} DAT ON DAT.ACTUAL_DATE = FACT.ORDER_DT
+WHERE FACT.ORDER_DT >= TO_DATE('20200101', 'YYYYMMDD')
+GROUP BY  DEPD.CARE_UNIT_ID 
+,DAT.DATE_KEY, DEPD.LAST_MODIFIED_DATE
+
+),
+
+RIS AS (
+SELECT
+DEPD.CARE_UNIT_ID, 
+DD.DATE_KEY  ,
+COUNT(*) AS VOLUME,
+DEPD.LAST_MODIFIED_DATE
+FROM {{source('helix_analytics_de_proj_stg','STG_CLR_IMG_STUDY')}} A
+LEFT OUTER JOIN {{source('helix_analytics_de_proj_cdw','DIM_FACILITY_CAREUNIT')}} DEPD ON DEPD.NATIVE_DEPARTMENT_ID = A.PERFORMING_DEP_ID AND DEPD.IS_DEPARTMENT_YN='Y'
+LEFT OUTER JOIN {{source('helix_analytics_de_proj_cdw','DIM_DATE')}} DD ON DD.ACTUAL_DATE = A.END_EXAM_DTTM
+--LEFT JOIN ZC_RADIOLOGY_STS STS ON STS.RADIOLOGY_STATUS_C = A.STUDY_STATUS_C
+WHERE A.END_EXAM_DTTM >= TO_DATE('20200101', 'YYYYMMDD')
+AND A.IS_CANCELED_YN = 'N'
+GROUP BY DEPD.CARE_UNIT_ID,DD.DATE_KEY, DEPD.LAST_MODIFIED_DATE 
+
+),
+
+DAILYDEP AS (
+SELECT CARE_UNIT_ID ,DATE_KEY, LAST_MODIFIED_DATE
+FROM BCMA 
+UNION 
+SELECT CARE_UNIT_ID ,DATE_KEY, LAST_MODIFIED_DATE
+FROM CPOE
+UNION 
+SELECT CARE_UNIT_ID ,DATE_KEY, LAST_MODIFIED_DATE
+FROM MU
+UNION 
+SELECT CARE_UNIT_ID, DATE_KEY, LAST_MODIFIED_DATE
+FROM RIS 
+
+),
+
+CTE AS (
+SELECT 
+DD.CARE_UNIT_ID, 
+DD.DATE_KEY,
+BCMA.NUMER_1 as BCMANUM,
+BCMA.DENOM_1 as BCMADENOM,
+CPOE.NUMER_1 as CPOENUM,
+CPOE.DENOM_1 as CPOEDENOM,
+MU.NUMER_1,
+MU.DENOM_1,
+RIS.VOLUME,
+DD.LAST_MODIFIED_DATE
+FROM DAILYDEP DD 
+LEFT JOIN BCMA ON BCMA.CARE_UNIT_ID = DD.CARE_UNIT_ID AND DD.DATE_KEY = BCMA.DATE_KEY
+LEFT JOIN CPOE ON CPOE.CARE_UNIT_ID = DD.CARE_UNIT_ID AND DD.DATE_KEY = CPOE.DATE_KEY
+LEFT JOIN MU ON MU.CARE_UNIT_ID = DD.CARE_UNIT_ID AND DD.DATE_KEY = MU.DATE_KEY
+LEFT JOIN RIS ON RIS.CARE_UNIT_ID = DD.CARE_UNIT_ID AND DD.DATE_KEY = RIS.DATE_KEY
+)
+        
+SELECT 
+    COALESCE(
+        (select max(MHS_CORE_MEASURE_ID) from {{ source('helix_analytics_de_proj_stg','STG_MHS_CORE_MEASURE')}}), 0
+    ) + row_number() over (order by CTE.CARE_UNIT_ID) AS MHS_CORE_MEASURE_ID,
+    CTE.CARE_UNIT_ID AS DEPARTMENT_ID,
+    CTE.DATE_KEY AS AS_OF_DATE,
+    CTE.CPOENum AS CPOE_NUMERATOR,
+    CTE.CPOENum AS CPOE_DENOMINATOR,
+    CTE.BCMANum AS BCMA_NUMERATOR,
+    CTE.BCMANum AS BCMA_DENOMINATOR,
+    CTE.Numer_1 AS MU_NUMERATOR,
+    CTE.Denom_1 AS MU_DENOMINATOR,
+    CTE.VOLUME AS RIS_VOLUME,
+    --'INFORMATICA' AS DATA_SOURCE_NAME,
+    'EPIC' AS DATA_SOURCE_NAME,
+    CTE.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+    
+FROM
+    CTE
+    
+
+{% if is_incremental() %}
+    WHERE CTE.LAST_MODIFIED_DATE > (select COALESCE(max(STG_MHS_CORE_MEASURE.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+{% endif %}
+
+        

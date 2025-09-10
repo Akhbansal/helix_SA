@@ -1,0 +1,90 @@
+
+--Model to load incremental data from STG_CLARITY_IP_FLWSHT_MEAS
+
+--if value of materialized is 'table ' it will be a full load else it is 'incremental'
+
+{{ log("Task Name..... :"~model.original_file_path, info=True) }}
+{{ log("Target table name..... :"~this, info=True) }}
+
+{{ config(
+    materialized='incremental',
+    alias='STG_CLARITY_IP_FLWSHT_MEAS',
+    unique_key='FSD_ID',
+    pre_hook=["{{ get_materialization() }}",
+    "{{update_pre_data_load_task_run_stats(
+        source('helix_analytics_de_proj_raw', 'RAW_IP_FLWSHT_MEAS'),
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        var('where_clause_source_col_name')
+    )}}","{{ set_query_tagging() }}"],
+    post_hook=[
+    "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
+    "{{update_post_data_load_task_run_stats(
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        'COMPLETED',
+        'NA',
+        var('where_clause_source_col_name')
+    )}}"
+    ]
+)}}
+
+
+        
+SELECT 
+    RAW_IP_FLWSHT_MEAS.FSD_ID AS FSD_ID,
+    RAW_IP_FLWSHT_MEAS.LINE AS LINE,
+    RAW_IP_FLWSHT_MEAS.FLO_MEAS_ID AS FLO_MEAS_ID,
+    RAW_IP_FLWSHT_MEAS.OCCURANCE AS OCCURANCE,
+    RAW_IP_FLWSHT_MEAS.RECORDED_TIME AS RECORDED_TIME,
+    RAW_IP_FLWSHT_MEAS.ENTRY_TIME AS ENTRY_TIME,
+    RAW_IP_FLWSHT_MEAS.TAKEN_USER_ID AS TAKEN_USER_ID,
+    RAW_IP_FLWSHT_MEAS.ENTRY_USER_ID AS ENTRY_USER_ID,
+    RAW_IP_FLWSHT_MEAS.MEAS_VALUE AS MEAS_VALUE,
+    RAW_IP_FLWSHT_MEAS.MEAS_COMMENT AS MEAS_COMMENT,
+    RAW_IP_FLWSHT_MEAS.EDITED_LINE AS EDITED_LINE,
+    RAW_IP_FLWSHT_MEAS.ISACCEPTED_YN AS ISACCEPTED_YN,
+    RAW_IP_FLWSHT_MEAS.CM_PHY_OWNER_ID AS CM_PHY_OWNER_ID,
+    RAW_IP_FLWSHT_MEAS.CM_LOG_OWNER_ID AS CM_LOG_OWNER_ID,
+    RAW_IP_FLWSHT_MEAS.IP_SIGNIFICANT_YN AS IP_SIGNIFICANT_YN,
+    RAW_IP_FLWSHT_MEAS.CAPTURE_DEVICE_ID AS CAPTURE_DEVICE_ID,
+    RAW_IP_FLWSHT_MEAS.RECEIVED_INSTANT AS RECEIVED_INSTANT,
+    RAW_IP_FLWSHT_MEAS.CHART_CORR_ID AS CHART_CORR_ID,
+    RAW_IP_FLWSHT_MEAS.AUTOVALIDATE_YN AS AUTOVALIDATE_YN,
+    RAW_IP_FLWSHT_MEAS.NEEDS_COSIGN_C AS NEEDS_COSIGN_C,
+    RAW_IP_FLWSHT_MEAS.FLT_ID AS FLT_ID,
+    RAW_IP_FLWSHT_MEAS.FLO_DAT_USED AS FLO_DAT_USED,
+    RAW_IP_FLWSHT_MEAS.MEAS_LOCATION AS MEAS_LOCATION,
+    RAW_IP_FLWSHT_MEAS.UPDATE_DATE AS UPDATE_DATE,
+    RAW_IP_FLWSHT_MEAS.FLO_CNCT_DATE_REAL AS FLO_CNCT_DATE_REAL,
+    RAW_IP_FLWSHT_MEAS.USER_PENDED_BY_ID AS USER_PENDED_BY_ID,
+    RAW_IP_FLWSHT_MEAS.INSTANT_PENDED_DTTM AS INSTANT_PENDED_DTTM,
+    RAW_IP_FLWSHT_MEAS.ABNORMAL_C AS ABNORMAL_C,
+    RAW_IP_FLWSHT_MEAS.THRDPRTY_SRC_C AS THRDPRTY_SRC_C,
+    RAW_IP_FLWSHT_MEAS.DOCUMENTATION_SOURCE_C AS DOCUMENTATION_SOURCE_C,
+    RAW_IP_FLWSHT_MEAS.PAT_REPORTED_STATUS_C AS PAT_REPORTED_STATUS_C,
+    RAW_IP_FLWSHT_MEAS.MYPT_ID AS MYPT_ID,
+    RAW_IP_FLWSHT_MEAS.ABNORMAL_TYPE_C AS ABNORMAL_TYPE_C,
+    RAW_IP_FLWSHT_MEAS.IS_FROM_SPEECH_YN AS IS_FROM_SPEECH_YN,
+    RAW_IP_FLWSHT_MEAS.FLO_NETWORKED_INI AS FLO_NETWORKED_INI,
+    RAW_IP_FLWSHT_MEAS.FLO_CATEGORY_INI AS FLO_CATEGORY_INI,
+    RAW_IP_FLWSHT_MEAS.FLO_CATEGORY_ITEM AS FLO_CATEGORY_ITEM,
+    RAW_IP_FLWSHT_MEAS.FLO_CATEGORY_VALUE AS FLO_CATEGORY_VALUE,
+    RAW_IP_FLWSHT_MEAS.DOC_METHOD_C AS DOC_METHOD_C,
+    RAW_IP_FLWSHT_MEAS.MACRO_RECORD_ID AS MACRO_RECORD_ID,
+    'EPIC' AS DATA_SOURCE_NAME,
+    RAW_IP_FLWSHT_MEAS.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+    
+FROM
+    {{ source("helix_analytics_de_proj_raw", "RAW_IP_FLWSHT_MEAS") }} RAW_IP_FLWSHT_MEAS
+    
+
+{% if is_incremental() %}
+    WHERE RAW_IP_FLWSHT_MEAS.LAST_MODIFIED_DATE > (select COALESCE(max(STG_CLARITY_IP_FLWSHT_MEAS.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+{% endif %}
+
+        

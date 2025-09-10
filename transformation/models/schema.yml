@@ -1,0 +1,16 @@
+version: 2
+
+models: 
+  - name: "helix_stg_daily_dataload_stg_zc_county"
+    columns:
+    - name: NAME
+      tests:
+        - not_null
+        - unique
+
+  - name: "helix_cdw_daily_dataload_dim_county"
+    columns:
+    - name: COUNTY_DESC
+      tests:
+        - not_null
+        - unique

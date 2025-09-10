@@ -1,0 +1,348 @@
+
+--Model to load incremental data from STG_CLARITY_CANCER_MED_RAD_TREATMENT
+
+--if value of materialized is 'table ' it will be a full load else it is 'incremental'
+
+{{ log("Task Name..... :"~model.original_file_path, info=True) }}
+{{ log("Target table name..... :"~this, info=True) }}
+
+{{ config(
+    materialized='incremental',
+    alias='STG_CLARITY_CANCER_MED_RAD_TREATMENT',
+    unique_key='PATIENT_MRN_ID',
+    pre_hook=["{{ get_materialization() }}",
+    "{{update_pre_data_load_task_run_stats(
+        source('helix_analytics_de_proj_stg', 'STG_CLARITY_PAT_ENC'),
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        var('where_clause_source_col_name')
+    )}}","{{ set_query_tagging() }}"],
+    post_hook=[
+    "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
+    "{{update_post_data_load_task_run_stats(
+        this,
+        var('batch_name'),
+        model.original_file_path,
+        'COMPLETED',
+        'NA',
+        var('where_clause_source_col_name')
+    )}}"
+    ]
+)}}
+
+
+
+WITH CC AS 
+(
+SELECT DISTINCT
+PCN.PAT_ID,
+HDL.HSP_ACCOUNT_ID,
+HDL.LINE,
+ICD10.DX_ID,
+ICD10.CODE,
+CC.DESCRIPTION AS DX_NAME,
+CC.TUMOR_SITE,
+CC.CANCER_TYPE,
+CC.INTER_DISCIPLINARY_TEAM as INTERDISCIPLINARY_TEAM,
+EXTRACT(MONTH FROM ENC.CONTACT_DATE) AS M_DATE,		
+EXTRACT(YEAR FROM ENC.CONTACT_DATE) AS Y_DATE
+,ROW_NUMBER() 
+OVER (PARTITION BY PCN.PAT_ID,  EXTRACT(MONTH FROM ENC.CONTACT_DATE),EXTRACT(YEAR FROM ENC.CONTACT_DATE) ORDER BY EXTRACT(MONTH FROM ENC.CONTACT_DATE),EXTRACT(YEAR FROM ENC.CONTACT_DATE),HDL.LINE ASC) ROWNBR
+,STG.STAGE_GROUP_NAME AS CANCER_STAGE
+FROM  {{ ref("helix_stg_daily_epic_stg_clarity_hsp_acct_pat_csn") }} PCN
+LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_pat_enc") }} ENC ON ENC.PAT_ENC_CSN_ID = PCN.PAT_ENC_CSN_ID
+LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_patient") }}  PAT ON PAT.PAT_ID = ENC.PAT_ID
+LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_hsp_acct_dx_list") }} HDL ON HDL.HSP_ACCOUNT_ID = PCN.HSP_ACCOUNT_ID
+LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_edg_current_icd10") }} ICD10 ON ICD10.DX_ID = HDL.DX_ID
+JOIN  {{ source("helix_analytics_de_proj_cdw", "DIM_CANCER_CENTER_DIAGNOSIS") }} CC ON CC.ICD10_CODE = NVL(REGEXP_REPLACE(ICD10.CODE, '[[:PUNCT:]]'),'') --ADDED ON 8/29/2019
+LEFT JOIN 
+    (SELECT DISTINCT ICD10.CODE, PL.PAT_ID, STG.STAGE_GROUP_NAME
+    FROM {{ ref("helix_stg_daily_epic_stg_clarity_problem_list") }} PL
+    LEFT JOIN  {{ ref("helix_stg_daily_epic_stg_clarity_v_cancer_staging") }} STG ON STG.PROBLEM_LIST_ID = PL.PROBLEM_LIST_ID
+    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_edg_current_icd10") }} ICD10 ON ICD10.DX_ID = PL.DX_ID
+    WHERE  MOST_RECENT_CONTACT_YN ='Y'
+    AND CLASSIFICATION_C =1)STG ON STG.PAT_ID = PAT.PAT_ID
+    AND STG.CODE = ICD10.CODE
+WHERE 
+ENC.APPT_PRC_ID IN 
+('1359')--BILLING ONLY
+ AND ENC.ENC_TYPE_C <>101--OFFICE VISIT
+AND ICD10.CODE NOT LIKE 'Z%'--SURVIVOR
+),
+CC1 AS 
+(
+SELECT DISTINCT
+PCN.PAT_ID,
+HDL.HSP_ACCOUNT_ID,
+HDL.LINE,
+ICD10.DX_ID,
+ICD10.CODE,
+CC.DESCRIPTION AS DX_NAME,
+CC.TUMOR_SITE,
+CC.CANCER_TYPE,
+CC.INTER_DISCIPLINARY_TEAM as INTERDISCIPLINARY_TEAM,
+EXTRACT(MONTH FROM ENC.CONTACT_DATE) AS M_DATE,		
+EXTRACT(YEAR FROM ENC.CONTACT_DATE) AS Y_DATE
+,ROW_NUMBER() --ROW NUMBER PARTITIONS THE DATA BY PATIENT ID, ENCOUNTER MONTH AND YEAR AND THEN ORDERS IT IN MONTH, YEAR AND THE ACCOUNTS DIAGNOSIS LINE 
+OVER (PARTITION BY PCN.PAT_ID,  EXTRACT(MONTH FROM ENC.CONTACT_DATE),EXTRACT(YEAR FROM ENC.CONTACT_DATE) ORDER BY EXTRACT(MONTH FROM ENC.CONTACT_DATE),EXTRACT(YEAR FROM ENC.CONTACT_DATE),HDL.LINE ASC) ROWNBR
+,STG.STAGE_GROUP_NAME AS CANCER_STAGE
+FROM {{ ref("helix_stg_daily_epic_stg_clarity_hsp_acct_pat_csn") }} PCN
+LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_pat_enc") }} ENC ON ENC.PAT_ENC_CSN_ID = PCN.PAT_ENC_CSN_ID
+LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_patient") }} PAT ON PAT.PAT_ID = ENC.PAT_ID
+LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_hsp_acct_dx_list") }} HDL ON HDL.HSP_ACCOUNT_ID = PCN.HSP_ACCOUNT_ID
+LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_edg_current_icd10") }} ICD10 ON ICD10.DX_ID = HDL.DX_ID
+--JOIN CLRMMCUST.MMC_CANCER_CENTER_ICD10 CC ON CC.ICD10_CODE = NVL(REGEXP_REPLACE(ICD10.CODE, '[[:PUNCT:]]'),'') --REMOVED ON 8/29/2019
+JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_CANCER_CENTER_DIAGNOSIS") }}  CC ON CC.ICD10_CODE = NVL(REGEXP_REPLACE(ICD10.CODE, '[[:PUNCT:]]'),'') --ADDED ON 8/29/2019
+LEFT JOIN 
+    (SELECT DISTINCT ICD10.CODE, PL.PAT_ID, STG.STAGE_GROUP_NAME
+    FROM  {{ ref("helix_stg_daily_epic_stg_clarity_problem_list") }}  PL
+    LEFT JOIN  {{ ref("helix_stg_daily_epic_stg_clarity_v_cancer_staging") }} STG ON STG.PROBLEM_LIST_ID = PL.PROBLEM_LIST_ID
+    LEFT JOIN  {{ ref("helix_stg_daily_epic_stg_clarity_edg_current_icd10") }} ICD10 ON ICD10.DX_ID = PL.DX_ID
+    WHERE  MOST_RECENT_CONTACT_YN ='Y'
+    AND CLASSIFICATION_C =1)STG ON STG.PAT_ID = PAT.PAT_ID
+    AND STG.CODE = ICD10.CODE
+WHERE ENC.ENC_TYPE_C <>101 --OFFICE VISIT
+AND ENC.APPT_PRC_ID IN 
+('33014','1847','1414', '1851','986','985','1076','1075','1846','1852',
+'978','982','981','1313','983','1415','334','575','548','280','706',
+'1654','551','543','549','558','559')
+AND ICD10.CODE NOT LIKE 'Z%'--SURVIVOR
+),
+CC2 AS 
+(
+SELECT DISTINCT
+PAT.PAT_ID,
+PAT.PAT_MRN_ID,
+ENC.APPT_PRC_ID,
+ENC.ENC_TYPE_C,
+--PCN.PROC_ID,--REMOVED ON 10/30
+ARPB.PROC_ID,--ADDED ON 10/30
+ICD10.DX_ID,
+ICD10.CODE,
+CC.DESCRIPTION AS DX_NAME,
+CC.TUMOR_SITE,
+CC.CANCER_TYPE,
+CC.INTER_DISCIPLINARY_TEAM as INTERDISCIPLINARY_TEAM,
+--EXTRACT(MONTH FROM PCN.SERVICE_DATE) AS M_DATE,
+--EXTRACT(YEAR FROM PCN.SERVICE_DATE) AS Y_DATE,
+EXTRACT(MONTH FROM ARPB.SERVICE_DATE) AS M_DATE,
+EXTRACT(YEAR FROM ARPB.SERVICE_DATE) AS Y_DATE,
+ROW_NUMBER() 
+--OVER (PARTITION BY ENC.PAT_ID,  EXTRACT(MONTH FROM PCN.SERVICE_DATE),EXTRACT(YEAR FROM PCN.SERVICE_DATE) ORDER BY EXTRACT(MONTH FROM PCN.SERVICE_DATE),EXTRACT(YEAR FROM PCN.SERVICE_DATE),PCN.TX_ID ASC) ROWNBR,--REMOVED ON 10/30
+OVER (PARTITION BY ENC.PAT_ID,  EXTRACT(MONTH FROM ARPB.SERVICE_DATE),EXTRACT(YEAR FROM ARPB.SERVICE_DATE) ORDER BY EXTRACT(MONTH FROM ARPB.SERVICE_DATE),EXTRACT(YEAR FROM ARPB.SERVICE_DATE),ARPB.TX_ID ASC) ROWNBR,--ADDED ON 10/30
+STG.STAGE_GROUP_NAME AS CANCER_STAGE
+FROM {{ ref("helix_stg_daily_epic_stg_clarity_pat_enc") }} ENC 
+LEFT JOIN  {{ ref("helix_stg_daily_epic_stg_clarity_patient") }} PAT ON PAT.PAT_ID = ENC.PAT_ID
+LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_arpb_transactions") }} ARPB ON ENC.PAT_ENC_CSN_ID = ARPB.PAT_ENC_CSN_ID--ADDED ON 10/30
+LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_edg_current_icd10") }} ICD10 ON ICD10.DX_ID = ARPB.PRIMARY_DX_ID--ADDED ON 10/30
+JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_CANCER_CENTER_DIAGNOSIS") }}  CC ON CC.ICD10_CODE = NVL(REGEXP_REPLACE(ICD10.CODE, '[[:PUNCT:]]'),'') --ADDED ON 8/29/2019
+    LEFT JOIN 
+    (SELECT DISTINCT ICD10.CODE, PL.PAT_ID, STG.STAGE_GROUP_NAME
+    FROM {{ ref("helix_stg_daily_epic_stg_clarity_problem_list") }} PL
+    LEFT JOIN  {{ ref("helix_stg_daily_epic_stg_clarity_v_cancer_staging") }}  STG ON STG.PROBLEM_LIST_ID = PL.PROBLEM_LIST_ID
+    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_edg_current_icd10") }} ICD10 ON ICD10.DX_ID = PL.DX_ID
+    WHERE  MOST_RECENT_CONTACT_YN ='Y'
+    AND CLASSIFICATION_C =1)STG ON STG.PAT_ID = PAT.PAT_ID
+    AND STG.CODE = ICD10.CODE
+WHERE  ICD10.CODE NOT LIKE 'Z%'
+AND ENC.APPT_PRC_ID IN 
+('1359')--BILLING ONLY
+--AND PCN.TX_TYPE_C = 1 --""CHARGE""--REMOVED ON 10/30
+AND ARPB.TX_TYPE_C = 1 --""CHARGE""--ADDED ON 10/30
+AND PROC_ID IN ('161228', 
+'161232',
+'161236',
+'161240',
+'161244',
+'161248',
+'161250',
+'161252',
+'161254',
+'19294',
+'19298')
+),
+FINAL_CTE as (
+
+
+
+
+
+    -------------------------------------------------------
+    SELECT DISTINCT 
+    PAT.PAT_MRN_ID,
+    PAT.PAT_NAME,
+    ENC.PAT_ENC_CSN_ID,
+    PAT.BIRTH_DATE,
+    -- EPIC_UTIL.EFN_DATEDIFF('AGEYEARS',PAT.BIRTH_DATE, ENC.CONTACT_DATE) AS AGE,
+    NULL as AGE,
+    SEX.NAME AS SEX,
+    ADR.ADDRESS,
+    PAT.CITY,
+    CO.NAME AS COUNTY,-- ADDE ON 10/29
+    ST.NAME AS STATE,
+    APS.NAME AS APPT_STATUS,
+    ENC.ENC_TYPE_C,
+    ENT.NAME AS ENCOUNTER_TYPE,
+    PRC.PRC_ID AS VISIT_ID,  --ADDED QUALIFIER ON 9/20
+    PRC.PRC_NAME AS VISIT_TYPE,
+    ---------------ADDED BUCKETS ON 10/5------------------------
+    CASE
+    WHEN PRC.PRC_ID = '1075' THEN 'BRACHY, SBRT, SRS, TBI' -- CHANGED FROM DBI TO TBI ON 4/15/2020
+    WHEN PRC.PRC_ID = '1076' THEN 'BRACHY, SBRT, SRS, TBI'-- CHANGED FROM DBI TO TBI ON 4/15/2020
+    WHEN PRC.PRC_ID = '1414' THEN 'BRACHY, SBRT, SRS, TBI'-- REMOVED WORD ""TREATEMENTS"" PER ANDREIA ON 10/25, CHANGED FROM DBI TO TBI ON 4/15/2020
+    WHEN PRC.PRC_ID = '334' THEN 'BRACHY, SBRT, SRS, TBI'--ADDED ON 10/25, CHANGED FROM DBI TO TBI ON 4/15/2020
+    ELSE 'EXTERNAL BEAM'-- REMOVED WORD ""TREATEMENT"" PER ANDREIA ON 10/25
+    END AS BUCKETS,
+    ---------------END OF ADDING BUCKETS ON 10/5----------------
+    ENC.CONTACT_DATE,
+
+    CASE 	
+        WHEN CC.CODE IS NULL AND CC1.CODE IS NOT NULL
+            THEN CC1.CODE
+        WHEN CC.CODE IS NULL AND CC1.CODE IS NULL AND CC2.CODE IS NOT NULL
+            THEN CC2.CODE
+        ELSE CC.CODE
+    --END AS CODE,-- REMOVED ON 9/20
+    END AS DX_CODE, -- ADDED ON 9/20
+    CASE 	
+        WHEN CC.DX_NAME IS NULL AND CC1.DX_NAME IS NOT NULL
+            THEN CC1.DX_NAME
+        WHEN CC.DX_NAME IS NULL AND CC1.DX_NAME IS NULL AND CC2.DX_NAME IS NOT NULL
+            THEN CC2.DX_NAME
+        ELSE CC.DX_NAME
+    END AS DX_NAME,
+    CASE 	
+        WHEN CC.TUMOR_SITE  IS NULL AND CC1.TUMOR_SITE  IS NOT NULL
+            THEN CC1.TUMOR_SITE 
+        WHEN CC.TUMOR_SITE  IS NULL AND CC1.TUMOR_SITE  IS NULL AND CC2.TUMOR_SITE  IS NOT NULL
+            THEN CC2.TUMOR_SITE 
+        ELSE CC.TUMOR_SITE 
+    END AS TUMOR_SITE,
+    CASE 	
+        WHEN CC.CANCER_TYPE  IS NULL AND CC1.CANCER_TYPE  IS NOT NULL
+            THEN CC1.CANCER_TYPE
+        WHEN CC.CANCER_TYPE  IS NULL AND CC1.CANCER_TYPE  IS NULL AND CC2.CANCER_TYPE  IS NOT NULL
+            THEN CC2.CANCER_TYPE 
+        ELSE CC.CANCER_TYPE
+    END AS CANCER_TYPE,
+    CASE 	
+        WHEN CC.INTERDISCIPLINARY_TEAM  IS NULL AND CC1.INTERDISCIPLINARY_TEAM IS NOT NULL
+            THEN CC1.INTERDISCIPLINARY_TEAM
+        WHEN CC.INTERDISCIPLINARY_TEAM  IS NULL AND CC1.INTERDISCIPLINARY_TEAM  IS NULL AND CC2.INTERDISCIPLINARY_TEAM  IS NOT NULL
+            THEN CC2.INTERDISCIPLINARY_TEAM
+        ELSE CC.INTERDISCIPLINARY_TEAM
+    END AS INTERDISCIPLINARY_TEAM,
+    CASE 	
+        WHEN CC.CODE IS NULL AND CC1.CODE IS NOT NULL
+            THEN CC1.CANCER_STAGE
+        WHEN CC.CODE IS NULL AND CC1.CODE IS NULL AND CC2.CODE IS NOT NULL
+            THEN CC2.CANCER_STAGE
+        ELSE CC.CANCER_STAGE
+    END AS CANCER_STAGE,
+    LOC.LOC_ID,
+    LOC.LOC_NAME,
+    DEP.DEPARTMENT_ID,
+    DEP.DEPARTMENT_NAME,
+    SA.SERV_AREA_ID,
+    SA.SERV_AREA_NAME,
+    EPM.PAYOR_ID,
+    EPM.PAYOR_NAME,
+    SER.PROV_ID,
+    SER.PROV_NAME,
+    SER.PROV_TYPE,
+    PC.NAME AS PATIENT_CLASS,
+    ENC.LAST_MODIFIED_DATE
+    ---------------------------------
+    FROM  
+
+    {{ ref("helix_stg_daily_epic_stg_clarity_pat_enc") }} ENC
+    JOIN {{ ref("helix_stg_daily_epic_stg_clarity_hsp_account") }}  HA ON ENC.PAT_ENC_CSN_ID = PRIM_ENC_CSN_ID	 
+    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_zc_acct_basecls_ha") }} PC ON HA.ACCT_BASECLS_HA_C =  PC.ACCT_BASECLS_HA_C
+    LEFT JOIN  {{ ref("helix_stg_daily_epic_stg_clarity_zc_disp_enc_type") }}  ENT ON ENT.DISP_ENC_TYPE_C = ENC.ENC_TYPE_C
+    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_patient") }} PAT ON PAT.PAT_ID = ENC.PAT_ID
+    ---ADDED ON 11/20---------------------------------------------------
+    JOIN {{ ref("helix_stg_daily_epic_stg_clarity_pat_acct_cvg") }}  PAC ON PAT.PAT_ID=PAC.PAT_ID
+    JOIN {{ ref("helix_stg_daily_epic_stg_clarity_account") }}  ACCT ON PAC.ACCOUNT_ID=ACCT.ACCOUNT_ID
+    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_loc") }} ACCT_LOC ON ACCT.SERV_AREA_ID=ACCT_LOC.LOC_ID
+    ---END OF ADDING ON 11/20-----------------------------------------------helix_stg_daily_epic_stg_clarity_pat_acct_cvg          ----
+    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_prc") }} PRC ON PRC.PRC_ID = ENC.APPT_PRC_ID
+    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_dep") }} DEP ON DEP.DEPARTMENT_ID = ENC.DEPARTMENT_ID
+    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_loc") }} LOC ON LOC.LOC_ID = DEP.REV_LOC_ID
+    LEFT JOIN  {{ ref("helix_stg_daily_epic_stg_clarity_zc_appt_status") }} APS ON APS.APPT_STATUS_C = ENC.APPT_STATUS_C
+    LEFT JOIN CC ON CC.PAT_ID = ENC.PAT_ID AND CC.M_DATE = EXTRACT(MONTH FROM ENC.CONTACT_DATE) AND CC.Y_DATE = EXTRACT(YEAR FROM ENC.CONTACT_DATE) AND CC.ROWNBR =1
+    LEFT JOIN CC1 ON CC1.PAT_ID = ENC.PAT_ID AND CC1.M_DATE = EXTRACT(MONTH FROM ENC.CONTACT_DATE) AND CC1.Y_DATE = EXTRACT(YEAR FROM ENC.CONTACT_DATE) AND CC1.ROWNBR =1
+    LEFT JOIN CC2 ON CC2.PAT_ID = PAT.PAT_ID AND CC2.M_DATE = EXTRACT(MONTH FROM ENC.CONTACT_DATE) AND CC2.Y_DATE = EXTRACT(YEAR FROM ENC.CONTACT_DATE) AND CC2.ROWNBR =1
+    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_sa") }} SA ON SA.SERV_AREA_ID = LOC.SERV_AREA_ID
+    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_pat_address") }} ADR ON ADR.PAT_ID = PAT.PAT_ID AND ADR.LINE = 1
+    LEFT JOIN  {{ ref("helix_stg_daily_epic_stg_clarity_zc_state") }} ST ON ST.STATE_C = PAT.STATE_C
+    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_zc_sex") }} SEX ON SEX.RCPT_MEM_SEX_C = PAT.SEX_C
+    --------------
+    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_zc_county") }} CO ON CO.COUNTY_C = PAT.COUNTY_C--ADDED ON 10/29
+    ---------------
+    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_ser") }} SER ON SER.PROV_ID = ENC.VISIT_PROV_ID
+    LEFT JOIN  {{ ref("helix_stg_daily_epic_stg_clarity_coverage") }} COV ON COV.COVERAGE_ID = ENC.COVERAGE_ID
+    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_epm") }} EPM ON EPM.PAYOR_ID = PAC.PAYOR_ID -- ADDED ON 11/20
+    LEFT JOIN  {{ ref("helix_stg_daily_epic_stg_clarity_problem_list") }} PL ON PL.PAT_ID= PAT.PAT_ID
+    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_v_cancer_staging") }} STG ON STG.PROBLEM_LIST_ID =PL.PROBLEM_LIST_ID AND STG.MOST_RECENT_CONTACT_YN ='Y' AND STG.CLASSIFICATION_C =1
+    WHERE  ENC.APPT_STATUS_C IN (1,2,6)
+    AND ENC.CONTACT_DATE BETWEEN TO_DATE ('01-JUL-2016','DD-MON-YYYY') AND CURRENT_DATE-- FORMATTED ON 9/20
+    AND PRC.PRC_ID IN ('33014','1414', '1851','986','985','1076','1075','1846','1852','978','982','981','1313','983','1415','334','575','1847')
+    AND ENC.ENC_TYPE_C NOT IN (101)--OFFICE VISIT
+    AND ACCT.SERV_AREA_ID IN (1,10,1001,1002)-- EXCLUDE WHP---ADDED ON 11/20
+    AND PAC.ACCOUNT_ACTIVE_YN='Y'  ---ADDED ON 11/20 (B)
+    AND PAC.ACCOUNT_TYPE_C='1' ---ADDED ON 11/20 (B)
+    ORDER BY --ENC.CONTACT_DATE,
+    PAT.PAT_NAME
+)        
+SELECT 
+    FINAL_CTE.PAT_MRN_ID AS PATIENT_MRN_ID,
+    FINAL_CTE.PAT_NAME AS PATIENT_NAME,
+    FINAL_CTE.PAT_ENC_CSN_ID AS PATIENT_ENCOUNTER_CSN_ID,
+    FINAL_CTE.BIRTH_DATE AS BIRTH_DATE,
+    FINAL_CTE.Age AS AGE,
+    FINAL_CTE.SEX AS SEX,
+    FINAL_CTE.ADDRESS AS ADDRESS,
+    FINAL_CTE.CITY AS CITY,
+    FINAL_CTE.COUNTY AS COUNTY,
+    FINAL_CTE.STATE AS STATE,
+    FINAL_CTE.Appt_status AS APPOINTMENT_STATUS,
+    FINAL_CTE.Encounter_type AS ENCOUNTER_TYPE,
+    FINAL_CTE.Visit_id AS VISIT_ID,
+    FINAL_CTE.Visit_Type AS VISIT_TYPE,
+    FINAL_CTE.BUCKETS AS BUCKETS,
+    FINAL_CTE.CONTACT_DATE AS CONTACT_DATE,
+    FINAL_CTE.DX_CODE AS DX_CODE,
+    FINAL_CTE.DX_NAME AS DX_NAME,
+    FINAL_CTE.TUMOR_SITE AS TUMOR_SITE,
+    FINAL_CTE.CANCER_TYPE AS CANCER_TYPE,
+    FINAL_CTE.INTERDISCIPLINARY_TEAM AS INTER_DISCIPLINARY_TEAM,
+    FINAL_CTE.Cancer_Stage AS CANCER_STAGE,
+    'Radiation Oncology' AS TREATMENT_TYPE,
+    FINAL_CTE.LOC_ID AS LOCATION_ID,
+    FINAL_CTE.LOC_NAME AS LOCATION_NAME,
+    FINAL_CTE.DEPARTMENT_ID AS DEPARTMENT_ID,
+    FINAL_CTE.DEPARTMENT_NAME AS DEPARTMENT_NAME,
+    FINAL_CTE.SERV_AREA_ID AS SERVICE_AREA_ID,
+    FINAL_CTE.SERV_AREA_NAME AS SERVICE_AREA_NAME,
+    FINAL_CTE.PAYOR_ID AS PAYOR_ID,
+    FINAL_CTE.PAYOR_NAME AS PAYOR_NAME,
+    FINAL_CTE.PROV_ID AS PROV_ID,
+    FINAL_CTE.PROV_NAME AS PROVIDER_NAME,
+    FINAL_CTE.PROV_TYPE AS PROVIDER_TYPE,
+    1 AS TREATMENT_COUNT,
+    FINAL_CTE.PAT_NAME AS PATIENT_CLASS,
+    'EPIC' AS DATA_SOURCE_NAME,
+    FINAL_CTE.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+    
+FROM
+     FINAL_CTE
+    
+
+{% if is_incremental() %}
+    WHERE FINAL_CTE.LAST_MODIFIED_DATE > (select COALESCE(max(STG_CLARITY_CANCER_MED_RAD_TREATMENT.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+{% endif %}
+
+        
