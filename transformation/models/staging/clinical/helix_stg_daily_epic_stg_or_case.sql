@@ -11,7 +11,7 @@
     alias='STG_OR_CASE',
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
-        source('helix_analytics_de_proj_raw', 'RAW_BILL_AREA_GROUPER'),
+        source('helix_analytics_de_proj_raw', 'RAW_OR_CASE'),
         this,
         var('batch_name'),
         model.original_file_path,

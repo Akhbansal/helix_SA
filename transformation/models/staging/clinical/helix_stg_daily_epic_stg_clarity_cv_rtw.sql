@@ -12,7 +12,7 @@
     unique_key='CLAIM_NUMBER',
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
-        source('helix_analytics_de_proj_raw', 'RAW_CLARITY_CV_RTW'),
+        source('helix_analytics_de_proj_raw_workers_comp', 'RAW_WORKERS_COMP_FOJP_MONTEFIORE_RTW'),
         this,
         var('batch_name'),
         model.original_file_path,
@@ -56,13 +56,13 @@ SELECT
     RAW_CLARITY_CV_RTW.RTW_CATEGORY AS RTW_CATEGORY,
     RAW_CLARITY_CV_RTW.RTW_SUB_CATEGORY AS RTW_SUB_CATEGORY,
     RAW_CLARITY_CV_RTW.RTW_ID AS RTW_ID,
-    RAW_CLARITY_CV_RTW.FILLER1 AS FILLER1,
+    RAW_CLARITY_CV_RTW.FILLER AS FILLER1,
     'EPIC' AS DATA_SOURCE_NAME,
     sysdate() AS LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
 FROM
-    {{ source("helix_analytics_de_proj_raw", "RAW_CLARITY_CV_RTW") }} RAW_CLARITY_CV_RTW
+    {{ source("helix_analytics_de_proj_raw_workers_comp", "RAW_WORKERS_COMP_FOJP_MONTEFIORE_RTW") }} RAW_CLARITY_CV_RTW
     
 
 {% if is_incremental() %}

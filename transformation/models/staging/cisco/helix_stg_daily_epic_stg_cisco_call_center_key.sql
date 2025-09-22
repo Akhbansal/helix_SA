@@ -16,7 +16,7 @@
         this,
         var('batch_name'),
         model.original_file_path,
-        var('where_clause_source_col_name')
+        ''
     )}}","{{ set_query_tagging() }}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
@@ -32,7 +32,7 @@
 )}}
 
 WITH CTE AS (
-SELECT ROUTERCALLKEYDAY, ROUTERCALLKEY ,RECOVERYKEY ,min(ROUTERCALLKEYSEQUENCENUMBER), LAST_MODIFIED_DATE
+SELECT ROUTERCALLKEYDAY, ROUTERCALLKEY ,RECOVERYKEY ,min(ROUTERCALLKEYSEQUENCENUMBER)
 FROM {{ source('helix_analytics_de_proj_raw_cisco','RAW_T_TERMINATION_CALL_DETAIL') }} 
 WHERE ROUTERCALLKEY=0 AND ROUTERCALLKEYDAY = 0
 --and DATETIME BETWEEN to_date('$$StartDate','mm/dd/yyyy hh24:mi:ss') and to_date('$$EndDate','mm/dd/yyyy hh24:mi:ss')
@@ -41,7 +41,7 @@ GROUP BY ROUTERCALLKEY, ROUTERCALLKEYDAY ,  RECOVERYKEY, LAST_MODIFIED_DATE
 UNION
 
 
-SELECT ROUTERCALLKEYDAY, ROUTERCALLKEY,   min(RECOVERYKEY ) ,min(ROUTERCALLKEYSEQUENCENUMBER), LAST_MODIFIED_DATE
+SELECT ROUTERCALLKEYDAY, ROUTERCALLKEY,   min(RECOVERYKEY ) ,min(ROUTERCALLKEYSEQUENCENUMBER)
 FROM {{ source('helix_analytics_de_proj_raw_cisco','RAW_T_TERMINATION_CALL_DETAIL') }} 
 WHERE ROUTERCALLKEY<>0 AND ROUTERCALLKEYDAY <> 0
 --and DATETIME BETWEEN to_date('$$StartDate','mm/dd/yyyy hh24:mi:ss') and to_date('$$EndDate','mm/dd/yyyy hh24:mi:ss')
@@ -55,14 +55,14 @@ SELECT
     CONCAT(TO_CHAR(ROUTERCALLKEYDAY),TO_CHAR(ROUTERCALLKEY)) AS CALL_ID,
     CTE.RECOVERYKEY AS RECOVERYKEY,
     'EPIC' AS DATA_SOURCE_NAME,
-    CTE.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    CURRENT_TIMESTAMP AS LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
 FROM
     CTE
     
 {% if is_incremental() %}
-    WHERE CTE.LAST_MODIFIED_DATE > (select COALESCE(max(STG_CISCO_CALL_CENTER_KEY.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+    WHERE NOT EXISTS (SELECT 1 FROM {{this}} C WHERE lower(CTE.RECOVERYKEY) = lower(C.RECOVERYKEY))
     AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 {% endif %}
 

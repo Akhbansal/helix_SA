@@ -454,6 +454,8 @@ SELECT 'ER_VISITS' as ENCOUNTER_TYPE,
     NATIVE_TRANSACTION_ID ,
 	'EPIC' AS DATA_SOURCE_NAME,
 	LAST_MODIFIED_DATE,
+    '' as DIAGNOSIS_SOURCE,
+    
 	{{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
 	FROM FINAL_ERVISIT_10DX 
 	

@@ -16,7 +16,7 @@
         this,
         var('batch_name'),
         model.original_file_path,
-        var('where_clause_source_col_name')
+        ''
     )}}","truncate table  IF EXISTS {{this}} ","{{ set_query_tagging() }}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",

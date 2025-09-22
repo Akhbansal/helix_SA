@@ -39,7 +39,7 @@ FROM {{ ref('helix_stg_daily_epic_stg_clarity_patient') }}
 WHERE ADD_LINE_1 IS NOT NULL
 ),
 cte as(
-select * from cte1 where address_input is not null order by address_input limit 100 -- to be removed
+select * from cte1 where address_input is not null --order by address_input limit 100 -- to be removed
 ),
 unioned AS (
     SELECT

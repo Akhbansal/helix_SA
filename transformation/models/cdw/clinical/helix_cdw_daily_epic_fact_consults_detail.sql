@@ -89,10 +89,10 @@ WITH child_ord1 AS (
         FROM {{ source('helix_analytics_de_proj_raw','RAW_ORDER_PROC') }} o 
         LEFT JOIN {{ source('helix_analytics_de_proj_raw','RAW_CLARITY_EAP') }} e ON e.proc_id = o.proc_id
         LEFT JOIN {{ source('helix_analytics_de_proj_raw','RAW_EDP_PROC_CAT_INFO') }} ei ON ei.proc_cat_id = e.proc_cat_id
-        --- doubt raw table, raw only in bkp
-        LEFT JOIN {{ source('helix_analytics_de_proj_stg','STG_ZC_REQUESTED_SPEC') }} zrsp ON zrsp.requested_spec_c = o.requested_spec_c
+       
+        LEFT JOIN {{ source('helix_analytics_de_proj_raw','RAW_ZC_REQUESTED_SPEC') }} zrsp ON zrsp.requested_spec_c = o.requested_spec_c
 
-        --- is this raw_patient?
+        
         LEFT JOIN {{ source('helix_analytics_de_proj_stg','STG_CLARITY_PATIENT') }} pat ON pat.pat_id = o.pat_id
 
 
@@ -104,11 +104,10 @@ WITH child_ord1 AS (
         LEFT JOIN {{ source('helix_analytics_de_proj_raw','RAW_CLARITY_SER') }} ser ON ser.prov_id = op2.refd_to_prov_id
         LEFT JOIN {{ source('helix_analytics_de_proj_raw','RAW_REFERRAL_SOURCE') }} REF ON REF.referring_prov_id = op2.refd_to_prov_id
 
-        --- doubt raw table, raw only in bkp
-        LEFT JOIN {{ source('helix_analytics_de_proj_stg','STG_MMC_CONSULT_TRACK_JOIN_TBL') }} cnj ON cnj.proc_id = o.proc_id
+        LEFT JOIN {{ source('helix_analytics_de_proj_raw','RAW_MMC_CONSULT_TRACK_JOIN_TBL') }} cnj ON cnj.proc_id = o.proc_id
         WHERE o.ordering_date BETWEEN DATE_TRUNC('DAY', CURRENT_DATE) - 31 AND DATE_TRUNC('DAY', CURRENT_DATE) - 1
-        AND o.order_type_c = 12
-        AND e.proc_cat_id IN (28, 62)
+        AND o.order_type_c = {{ var('fact_consults_detail')['order_type_c'] }}
+        AND e.proc_cat_id IN {{ var('fact_consults_detail')['proc_cat_id'] }}
         AND o.instantiated_time IS NOT NULL
         AND REF.prov_type IS NULL
     ) child_ord
@@ -147,14 +146,12 @@ cte AS (
     FROM {{ source('helix_analytics_de_proj_raw','RAW_HNO_INFO') }} hi
     LEFT JOIN {{ source('helix_analytics_de_proj_raw','RAW_NOTE_ENC_INFO') }} nei ON hi.note_id = nei.note_id AND contact_num = 1
 
-    --- is this raw_patient?
     LEFT JOIN {{ source('helix_analytics_de_proj_stg','STG_CLARITY_PATIENT') }} pat ON pat.pat_id = hi.pat_id
 
 
     LEFT JOIN {{ source('helix_analytics_de_proj_raw','RAW_ZC_CLINICAL_SVC') }} z ON z.clinical_svc_c = nei.author_service_c
 
-    --- raw only in bkp
-    LEFT JOIN {{ source('helix_analytics_de_proj_stg','STG_CHILD_NOTE_INFO') }} c_note ON c_note.note_id = nei.note_id
+    LEFT JOIN {{ source('helix_analytics_de_proj_raw','RAW_CHILD_NOTE_INFO') }} c_note ON c_note.note_id = nei.note_id
 
     LEFT JOIN {{ source('helix_analytics_de_proj_raw','RAW_CLARITY_EMP') }} emp ON emp.user_id = c_note.link_user_id
     LEFT JOIN {{ source('helix_analytics_de_proj_raw','RAW_CLARITY_SER') }} n_prov ON n_prov.prov_id = nei.auth_lnked_prov_id
@@ -162,28 +159,28 @@ cte AS (
     LEFT JOIN {{ source('helix_analytics_de_proj_raw','RAW_CLARITY_SER') }} a_prov ON a_prov.prov_id = emp.prov_id
     LEFT JOIN {{ source('helix_analytics_de_proj_raw','RAW_ZC_NOTE_SER') }} a_type ON a_type.service_type_c = a_prov.provider_type_c
     WHERE CRT_INST_LOCAL_DTTM BETWEEN DATE_TRUNC('DAY', CURRENT_DATE) - 31 AND DATE_TRUNC('DAY', CURRENT_DATE) - 1
-        AND cnct_note_type_c IN ('100005', '10000001', '2', '1000011')
-        AND (c_note.link_type_c = 1 OR c_note.link_type_c IS NULL)
+        AND cnct_note_type_c IN {{ var('fact_consults_detail')['cnct_note_type_c'] }}
+        AND (c_note.link_type_c = {{ var('fact_consults_detail')['link_type_c'] }} OR c_note.link_type_c IS NULL)
         AND hi.pat_enc_csn_id IS NOT NULL
-        AND note_status_c <> 4
+        AND note_status_c <> {{ var('fact_consults_detail')['note_status_c'] }}
 )
 
 SELECT 
     child_ord1.abs_note_id AS CONSULT_DETAIL_ID, --ID
-    child_ord1.order_proc_id AS CONSULT_ORDER_ID,
+    CAST(child_ord1.order_proc_id AS VARCHAR) AS CONSULT_ORDER_ID,
     child_ord1.proc_id AS PROCEDURE_ID, --PROC_ID
     child_ord1.order_specialty AS SERVICE,
     child_ord1.requested_spec_c AS SERVICE_ID,
-    child_ord1.department_name AS ACCOUNT_TYPE,
+    CAST(child_ord1.department_name AS VARCHAR) AS ACCOUNT_TYPE,
     child_ord1.loc_id AS LOCATION_ID,
-    child_ord1.loc_name AS LOCATION,
+    CAST(child_ord1.loc_name AS VARCHAR) AS LOCATION,
     child_ord1.pat_enc_csn_id AS ACCOUNT, --from two ctes
-    child_ord1.pat_mrn_id AS MRN, -- from 2 ctes
+    CAST(child_ord1.pat_mrn_id AS VARCHAR) AS MRN, -- from 2 ctes
     CASE 
         WHEN cte.HOUSE_STAFF_PROV_NAME IS NULL THEN 0
         ELSE DATEDIFF('minute', child_ord1.ORDER_TIME, cte.UPD_AUT_LOCAL_DTTM)
     END AS TIME_DIFF_TO_HS,
-    cte.house_staff_prov_name AS HOUSE_STAFF,
+    CAST(cte.house_staff_prov_name AS VARCHAR) AS HOUSE_STAFF,
     cte.attending_prov_name AS ATTENDING,
     CASE 
         WHEN cte.ATTENDING_PROV_NAME IS NULL THEN 0
@@ -194,7 +191,6 @@ SELECT
         ELSE 0
     END AS COMPLETED_IN_24_HOURS,
     child_ord1.ORDER_TIME AS ORDER_TIMESTAMP,
-    TO_NUMBER(TO_CHAR(child_ord1.ORDERING_DATE, 'YYYYMMDD')) AS ORDERING_DATEKEY,
     child_ord1.PAT_NAME AS PATIENT_NAME,
     1 AS THRESHOLD,
     cte.CRT_INST_LOCAL_DTTM AS CRT_INST_LOCAL_DATETIME,
@@ -211,5 +207,7 @@ LEFT JOIN cte ON
     AND cte.clinical_svc_c = child_ord1.clinical_svc_c
     AND child_ord1.order_time <= cte.crt_inst_local_dttm
     
-WHERE {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+{% if is_incremental() %}
+    where   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+{% endif %}
 

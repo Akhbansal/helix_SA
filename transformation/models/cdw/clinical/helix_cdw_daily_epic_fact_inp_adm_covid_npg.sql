@@ -55,24 +55,24 @@ LABS AS (
         PARTITION BY PEH.PAT_ENC_CSN_ID
         ORDER BY RES_VLD_INSTANT, PEH.PAT_ENC_CSN_ID
       ) AS RANK_A
-    FROM {{ ref("helix_stg_daily_epic_stg_clarity_res_db_main") }} RES
-    JOIN {{ ref("helix_stg_daily_epic_stg_clarity_spec_test_rel") }} SP
+    FROM {{ source('helix_analytics_de_proj_raw', 'RAW_RES_DB_MAIN') }} RES
+    JOIN {{ source('helix_analytics_de_proj_raw', 'RAW_SPEC_TEST_REL') }} SP
       ON RES.RES_SPECIMEN_ID = SP.SPECIMEN_ID AND SP.LINE = RES.TEST_LINE
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_spec_db_main") }} SPEC
+    LEFT JOIN {{ source('helix_analytics_de_proj_raw', 'RAW_SPEC_DB_MAIN') }} SPEC
       ON SP.SPECIMEN_ID = SPEC.SPECIMEN_ID
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_test_mstr_db_main") }} TST
+    LEFT JOIN {{ source('helix_analytics_de_proj_raw', 'RAW_TEST_MSTR_DB_MAIN') }} TST
       ON SP.SPEC_TST_ID = TST.TEST_ID
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_res_vld_audit") }} RVA
+    LEFT JOIN {{ source('helix_analytics_de_proj_raw', 'RAW_RES_VLD_AUDIT') }} RVA
       ON RES.RESULT_ID = RVA.RESULT_ID
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_order_proc") }} OP
+    LEFT JOIN {{ source('helix_analytics_de_proj_raw', 'RAW_ORDER_PROC') }} OP
       ON SP.SPEC_TST_ORDER_ID = OP.ORDER_PROC_ID
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_order_results") }} R
+    LEFT JOIN {{ source('helix_analytics_de_proj_raw', 'RAW_ORDER_RESULTS') }} R
       ON OP.ORDER_PROC_ID = R.ORDER_PROC_ID
-    JOIN {{ ref("helix_stg_daily_epic_stg_clarity_pat_enc_hsp") }} PEH
+    JOIN {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_PAT_ENC_HSP') }} PEH
       ON OP.PAT_ENC_CSN_ID = PEH.PAT_ENC_CSN_ID
-    JOIN {{ ref("helix_stg_daily_epic_stg_clarity_patient") }} P
+    JOIN {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_PATIENT') }} P
       ON RES.RES_EPT_PAT_ID = P.PAT_ID
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_zc_stat_abnorms") }} ZR
+    LEFT JOIN {{ source('helix_analytics_de_proj_raw', 'RAW_ZC_STAT_ABNORMS') }} ZR
       ON RES.RES_ABNORMAL_C = ZR.STAT_ABNORMS_C
     WHERE 1 = 1
       AND (
@@ -95,14 +95,14 @@ EXT AS (
     OP.PAT_ENC_CSN_ID,
     R.ORD_VALUE,
     P.PAT_MRN_ID
-  FROM {{ ref("helix_stg_daily_epic_stg_clarity_eap") }} EAP
-  JOIN {{ ref("helix_stg_daily_epic_stg_clarity_order_proc") }} OP
+  FROM {{ source("helix_analytics_de_proj_raw", "RAW_CLARITY_EAP") }} EAP
+  JOIN {{ source('helix_analytics_de_proj_raw', 'RAW_ORDER_PROC') }} OP
     ON EAP.PROC_ID = OP.PROC_ID
-  JOIN {{ ref("helix_stg_daily_epic_stg_clarity_order_results") }} R
+  JOIN {{ source('helix_analytics_de_proj_raw', 'RAW_ORDER_RESULTS') }} R
     ON OP.ORDER_PROC_ID = R.ORDER_PROC_ID
-  JOIN {{ ref("helix_stg_daily_epic_stg_clarity_pat_enc_hsp") }} PEH
+  JOIN {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_PAT_ENC_HSP') }} PEH
     ON R.PAT_ENC_CSN_ID = PEH.PAT_ENC_CSN_ID
-  JOIN {{ ref("helix_stg_daily_epic_stg_clarity_patient") }} P
+  JOIN {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_PATIENT') }} P
     ON PEH.PAT_ID = P.PAT_ID
   WHERE
     EAP.PROC_CODE = 'LAB5580' /* 'EXTERNAL - NOVEL CORONAVIRUS (SARS-COV-2 / COVID19)' */
@@ -126,11 +126,11 @@ INF AS (
     COV_INF.ADD_LOCAL_DTTM,
     COV_INF.RESOLVE_LOCAL_DTTM,
     CASE 
-      WHEN COV_INF.ADD_LOCAL_DTTM < TO_DATE('10/01/2020', 'MM/DD/YYYY') THEN 1 
+      WHEN COV_INF.ADD_LOCAL_DTTM < TO_DATE('{{ var('fact_adm_covid_npg')['INF_ADD_LOCAL_DTTM'] }}', 'MM/DD/YYYY') THEN 1 
       ELSE 0 
     END AS CUTOFF
-  FROM {{ ref("helix_stg_daily_epic_stg_clarity_pat_enc_hsp") }} PEH
-  JOIN {{ ref("helix_stg_daily_epic_stg_clarity_patient") }} P 
+  FROM {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_PAT_ENC_HSP') }} PEH
+  JOIN {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_PATIENT') }} P 
     ON PEH.PAT_ID = P.PAT_ID
   INNER JOIN (
     SELECT
@@ -138,7 +138,7 @@ INF AS (
       INF.INFECTION_TYPE_C,
       INF.ADD_LOCAL_DTTM,
       INF.RESOLVE_LOCAL_DTTM
-    FROM {{ ref("helix_stg_daily_epic_stg_clarity_infections") }} INF
+    FROM {{  source('helix_analytics_de_proj_raw', 'RAW_INFECTIONS') }} INF
     WHERE INF.INFECTION_TYPE_C = 84 -- COVID-19 Positive infection flag
   ) COV_INF 
     ON COV_INF.PAT_ID = PEH.PAT_ID
@@ -195,10 +195,10 @@ INF AS (
 ICD AS (
   SELECT DISTINCT
     HAR.PRIM_ENC_CSN_ID AS PAT_ENC_CSN_ID
-  FROM {{ ref("helix_stg_daily_epic_stg_clarity_hsp_account") }} HAR
-  INNER JOIN {{ ref("helix_stg_daily_epic_stg_clarity_hsp_acct_dx_list") }} DX
+  FROM {{ source('helix_analytics_de_proj_raw', 'RAW_HSP_ACCOUNT') }} HAR
+  INNER JOIN {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_HSP_ACCT_DX_LIST') }} DX
     ON HAR.HSP_ACCOUNT_ID = DX.HSP_ACCOUNT_ID
-  INNER JOIN {{ ref("helix_stg_daily_epic_stg_clarity_edg") }} EDG
+  INNER JOIN {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_EDG') }} EDG
     ON DX.DX_ID = EDG.DX_ID
   WHERE EDG.REF_BILL_CODE = '{{ var('fact_adm_covid_npg')['REF_BILL_CODE'] }}' -- e.g., 'U07.1'
 ),
@@ -226,10 +226,10 @@ VENT_TYPE AS (
           WHEN MEAS.FLO_MEAS_ID = '{{ var('fact_adm_covid_npg')['FLO_MEAS_ID1'] }}' AND MEAS.MEAS_VALUE IS NOT NULL THEN 1
           WHEN MEAS.FLO_MEAS_ID IN ({{ var('fact_adm_covid_npg')['FLO_MEAS_ID2'] }}) THEN 2
         END AS VENT_TYPE
-      FROM {{ ref("helix_stg_daily_epic_stg_clarity_ip_flwsht_meas") }} MEAS
-      JOIN {{ ref("helix_stg_daily_epic_stg_clarity_ip_flwsht_rec") }} REC 
+      FROM {{ source('helix_analytics_de_proj_raw', 'RAW_IP_FLWSHT_MEAS') }} MEAS
+      JOIN {{ source('helix_analytics_de_proj_raw', 'RAW_IP_FLWSHT_REC') }} REC 
         ON REC.FSD_ID = MEAS.FSD_ID
-      JOIN {{ ref("helix_stg_daily_epic_stg_clarity_pat_enc_hsp") }} PEH 
+      JOIN {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_PAT_ENC_HSP') }} PEH 
         ON PEH.INPATIENT_DATA_ID = REC.INPATIENT_DATA_ID
       WHERE 1 = 1
         AND CAST(PEH.INP_ADM_DATE AS DATE) >= DATEADD(DAY, -{{ var('fact_adm_covid_npg')['noofdays_month'] }}, TO_DATE('{{ var('fact_adm_covid_npg')['LastRunDate'] }}', 'YYYYMMDD'))
@@ -376,28 +376,26 @@ FROM
     ZPC.NAME AS PATIENT_CLASS,
     AC.NAME AS ACCOUNT_CLASS,
     PE.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
-  FROM {{ ref("helix_stg_daily_epic_stg_clarity_pat_enc") }} PE
-    INNER JOIN {{ ref("helix_stg_daily_epic_stg_clarity_pat_enc_hsp") }} PEH
+  FROM {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_PAT_ENC') }} PE
+    INNER JOIN {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_PAT_ENC_HSP') }} PEH
         ON PE.PAT_ENC_CSN_ID = PEH.PAT_ENC_CSN_ID
-    INNER JOIN {{ ref("helix_stg_daily_epic_stg_clarity_patient") }} P
-        ON PEH.PAT_ID = P.PAT_ID
-    INNER JOIN {{ ref("helix_stg_daily_epic_stg_clarity_patient_3") }} P3
-        ON P3.PAT_ID = P.PAT_ID AND P3.IS_TEST_PAT_YN = 'N'
-    INNER JOIN {{ ref("helix_stg_daily_epic_stg_clarity_hsp_account") }} HSP
+    INNER JOIN {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_PATIENT') }} P
+        ON PEH.PAT_ID = P.PAT_ID AND P.IS_TEST_PAT_YN = 'N'
+    INNER JOIN {{ source('helix_analytics_de_proj_raw', 'RAW_HSP_ACCOUNT') }} HSP
         ON PEH.HSP_ACCOUNT_ID = HSP.HSP_ACCOUNT_ID
         AND PEH.PAT_ENC_CSN_ID = HSP.PRIM_ENC_CSN_ID
 
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_zc_patient_status") }} DISCH
+    LEFT JOIN {{ source('helix_analytics_de_proj_raw', 'RAW_ZC_PATIENT_STATUS') }} DISCH
         ON HSP.PATIENT_STATUS_C = DISCH.PATIENT_STATUS_C
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_zc_disch_disp") }} D
+    LEFT JOIN {{ source("helix_analytics_de_proj_raw", "RAW_ZC_DISCH_DISP") }} D
         ON PEH.DISCH_DISP_C = D.DISCH_DISP_C
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_zc_state") }} ZST
+    LEFT JOIN {{ source('helix_analytics_de_proj_raw', 'RAW_ZC_STATE') }} ZST
         ON P.STATE_C = ZST.STATE_C
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_zc_county") }} ZCC
+    LEFT JOIN {{ source("helix_analytics_de_proj_raw", "RAW_ZC_COUNTY") }} ZCC
         ON P.COUNTY_C = ZCC.COUNTY_C
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_zc_ethnic_group") }} ZET
+    LEFT JOIN {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_ZC_ETHNIC_GROUP') }} ZET
         ON P.ETHNIC_GROUP_C = ZET.ETHNIC_GROUP_C
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_zc_sex") }} ZCS
+    LEFT JOIN {{ source("helix_analytics_de_proj_raw", "RAW_ZC_SEX") }} ZCS
         ON P.SEX_C = ZCS.RCPT_MEM_SEX_C
     LEFT JOIN (
       SELECT PAT_ID, BMI
@@ -407,7 +405,7 @@ FROM
             PARTITION BY PAT_ID
             ORDER BY CONTACT_DATE DESC, BMI
           ) AS RANK_A
-        FROM {{ ref("helix_stg_daily_epic_stg_clarity_pat_enc") }} WHERE BMI IS NOT NULL
+        FROM {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_PAT_ENC') }} WHERE BMI IS NOT NULL
       )
       WHERE RANK_A = 1
     ) BMI
@@ -422,42 +420,42 @@ FROM
             PARTITION BY PR.PAT_ID
             ORDER BY PR.LINE DESC
           ) AS RANK_A
-        FROM  {{ ref("helix_stg_daily_epic_stg_clarity_patient_race") }} PR
-        LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_zc_patient_race") }} Z
+        FROM  {{ source('helix_analytics_de_proj_raw', 'RAW_PATIENT_RACE') }} PR
+        LEFT JOIN {{ source('helix_analytics_de_proj_raw', 'RAW_ZC_PATIENT_RACE') }} Z
           ON PR.PATIENT_RACE_C = Z.PATIENT_RACE_C
       ) R
       WHERE R.RANK_A = 1
     ) R
     ON P.PAT_ID = R.PAT_ID
 
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_zc_acct_basecls_ha") }} ZPC
+    LEFT JOIN {{ source("helix_analytics_de_proj_raw", "RAW_ZC_ACCT_BASECLS_HA") }} ZPC
       ON HSP.ACCT_BASECLS_HA_C = ZPC.ACCT_BASECLS_HA_C
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_zc_acct_class_ha") }} AC
+    LEFT JOIN {{ source("helix_analytics_de_proj_raw", "RAW_ZC_ACCT_CLASS_HA") }} AC
         ON HSP.ACCT_CLASS_HA_C = AC.ACCT_CLASS_HA_C
     LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_dep") }} DEPO
         ON PE.DEPARTMENT_ID = DEPO.DEPARTMENT_ID
     /* DEP 7181 Logic */
     LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_dep") }} DEPO_SG
         ON DEPO.DEPARTMENT_ID = DEPO_SG.DEPARTMENT_ID
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_zc_service_grouper") }} SG1
+    LEFT JOIN {{ source("helix_analytics_de_proj_raw", "RAW_ZC_SERVICE_GROUPER") }} SG1
         ON DEPO_SG.SERVICE_GROUPER_C = SG1.SERVICE_GROUPER_C
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_loc") }} LOCO
+    LEFT JOIN {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_LOC') }} LOCO
         ON DEPO.REV_LOC_ID = LOCO.LOC_ID
     LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_dep") }}   DEPI
         ON PEH.DEPARTMENT_ID = DEPI.DEPARTMENT_ID
     /* DEP 7181 Logic */
     LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_dep") }}  DEPI_SG
         ON DEPI.DEPARTMENT_ID = DEPI_SG.DEPARTMENT_ID
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_zc_service_grouper") }} SG2
+    LEFT JOIN {{ source("helix_analytics_de_proj_raw", "RAW_ZC_SERVICE_GROUPER") }} SG2
         ON DEPI_SG.SERVICE_GROUPER_C = SG2.SERVICE_GROUPER_C
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_loc") }} LOCI
+    LEFT JOIN {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_LOC') }} LOCI
         ON DEPI.REV_LOC_ID = LOCI.LOC_ID
     /* ADT Department and Location */
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_adt") }} ADT
+    LEFT JOIN {{ source("helix_analytics_de_proj_raw", "RAW_CLARITY_ADT") }} ADT
         ON HSP.PRIM_ENC_CSN_ID = ADT.PAT_ENC_CSN_ID AND ADT.EVENT_TYPE_C = 1 AND ADT.EVENT_SUBTYPE_C <> 2
     LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_dep") }} ADM_DEP
         ON ADT.DEPARTMENT_ID = ADM_DEP.DEPARTMENT_ID
-    LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_loc") }} ADM_LOC
+    LEFT JOIN {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_LOC') }} ADM_LOC
         ON ADM_DEP.REV_LOC_ID = ADM_LOC.LOC_ID
     WHERE
       DATE_TRUNC('DAY', PEH.INP_ADM_DATE) >= DATEADD(DAY, -{{ var('fact_adm_covid_npg')['noofdays_month'] }}, TO_DATE('{{ var('fact_adm_covid_npg')['LastRunDate'] }}', 'YYYYMMDD')) 
@@ -496,7 +494,7 @@ FROM
             PARTITION BY ICU.PAT_ENC_CSN_ID
             ORDER BY ICU.IN_DTTM, ICU.PAT_ENC_CSN_ID
           ) AS RANK_A
-        FROM {{ ref("helix_stg_daily_epic_stg_clarity_f_pat_icu_location") }} ICU
+        FROM {{ source("helix_analytics_de_proj_raw", "RAW_F_PAT_ICU_LOCATION") }} ICU
         LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_dep") }} DEP
           ON ICU.DEPARTMENT_ID = DEP.DEPARTMENT_ID
         WHERE DATE_TRUNC('DAY', ICU.IN_DTTM) >= DATEADD(DAY, -{{ var('fact_adm_covid_npg')['noofdays_month'] }}, TO_DATE('{{ var('fact_adm_covid_npg')['LastRunDate'] }}', 'YYYYMMDD'))
@@ -516,7 +514,7 @@ FROM
         FROM (
           SELECT
             ICU.PAT_ENC_CSN_ID,ICU.IN_DTTM,ICU.OUT_DTTM
-          FROM {{ ref("helix_stg_daily_epic_stg_clarity_f_pat_icu_location") }} ICU
+          FROM {{ source("helix_analytics_de_proj_raw", "RAW_F_PAT_ICU_LOCATION") }} ICU
           WHERE DATE_TRUNC('DAY', ICU.IN_DTTM) >= DATEADD(DAY, -{{ var('fact_adm_covid_npg')['noofdays_month'] }}, TO_DATE('{{ var('fact_adm_covid_npg')['LastRunDate'] }}', 'YYYYMMDD'))
           -- AND TRUNC(ICU.IN_DTTM) <= TO_DATE('2024-06-01','YYYYMMDD')
         )
@@ -535,7 +533,7 @@ FROM
             PARTITION BY ICU.PAT_ENC_CSN_ID
             ORDER BY ICU.IN_DTTM, ICU.PAT_ENC_CSN_ID
           ) AS RANK_A
-        FROM {{ ref("helix_stg_daily_epic_stg_clarity_f_pat_icu_location") }} ICU
+        FROM {{ source("helix_analytics_de_proj_raw", "RAW_F_PAT_ICU_LOCATION") }} ICU
         WHERE DATE_TRUNC('DAY', ICU.IN_DTTM) >= DATEADD(DAY, -{{ var('fact_adm_covid_npg')['noofdays_month'] }}, TO_DATE('{{ var('fact_adm_covid_npg')['LastRunDate'] }}', 'YYYYMMDD'))
         -- AND TRUNC(ICU.IN_DTTM) <= TO_DATE('{{ var('fact_adm_covid_npg')['LastRunDate'] }}','YYYYMMDD')
         ORDER BY ICU.PAT_ENC_CSN_ID
@@ -573,8 +571,8 @@ FROM
           PARTITION BY PEH.PAT_ENC_CSN_ID
           ORDER BY V.VENT_START_DTTM, PEH.PAT_ENC_CSN_ID ASC
         ) AS RANK_A
-      FROM {{ ref("helix_stg_daily_epic_stg_clarity_f_vent_episodes") }} V
-      LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_pat_enc_hsp") }} PEH ON V.INPATIENT_DATA_ID = PEH.INPATIENT_DATA_ID
+      FROM {{ source("helix_analytics_de_proj_raw", "RAW_F_VENT_EPISODES") }} V
+      LEFT JOIN {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_PAT_ENC_HSP') }} PEH ON V.INPATIENT_DATA_ID = PEH.INPATIENT_DATA_ID
       LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_dep") }} DEP ON PEH.DEPARTMENT_ID = DEP.DEPARTMENT_ID
       WHERE DATE_TRUNC('DAY', V.VENT_START_DTTM) >= DATEADD(DAY, -{{ var('fact_adm_covid_npg')['noofdays_month'] }}, TO_DATE('{{ var('fact_adm_covid_npg')['LastRunDate'] }}', 'YYYYMMDD'))
       -- AND TRUNC(V.VENT_START_DTTM) <= TO_DATE('2024-06-01','YYYYMMDD')
@@ -596,8 +594,8 @@ FROM
           PEH.PAT_ENC_CSN_ID,
           V.VENT_START_DTTM,
           V.VENT_END_DTTM
-        FROM {{ ref("helix_stg_daily_epic_stg_clarity_f_vent_episodes") }} V
-        LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_pat_enc_hsp") }} PEH ON V.INPATIENT_DATA_ID = PEH.INPATIENT_DATA_ID
+        FROM {{source("helix_analytics_de_proj_raw", "RAW_F_VENT_EPISODES") }} V
+        LEFT JOIN {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_PAT_ENC_HSP') }} PEH ON V.INPATIENT_DATA_ID = PEH.INPATIENT_DATA_ID
         WHERE DATE_TRUNC('DAY', V.VENT_START_DTTM) >= DATEADD(DAY, -{{ var('fact_adm_covid_npg')['noofdays_month'] }}, TO_DATE('{{ var('fact_adm_covid_npg')['LastRunDate'] }}', 'YYYYMMDD'))
         -- AND TRUNC(V.VENT_START_DTTM) <= TO_DATE('2024-06-01','YYYYMMDD')
       )
@@ -617,8 +615,8 @@ FROM
           PARTITION BY PEH.PAT_ENC_CSN_ID
           ORDER BY V.VENT_START_DTTM, PEH.PAT_ENC_CSN_ID
         ) AS RANK_A
-      FROM {{ ref("helix_stg_daily_epic_stg_clarity_f_vent_episodes") }} V
-      LEFT JOIN {{ ref("helix_stg_daily_epic_stg_clarity_pat_enc_hsp") }} PEH ON V.INPATIENT_DATA_ID = PEH.INPATIENT_DATA_ID
+      FROM {{ source("helix_analytics_de_proj_raw", "RAW_F_VENT_EPISODES") }} V
+      LEFT JOIN {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_PAT_ENC_HSP') }} PEH ON V.INPATIENT_DATA_ID = PEH.INPATIENT_DATA_ID
       WHERE DATE_TRUNC('DAY', V.VENT_START_DTTM) >= DATEADD(DAY, -{{ var('fact_adm_covid_npg')['noofdays_month'] }}, TO_DATE('{{ var('fact_adm_covid_npg')['LastRunDate'] }}', 'YYYYMMDD'))
       -- AND TRUNC(V.VENT_START_DTTM) <= TO_DATE('2024-06-01','YYYYMMDD')
       ORDER BY PEH.PAT_ENC_CSN_ID
@@ -646,8 +644,8 @@ LEFT JOIN (
                         OP.PAT_ENC_CSN_ID,
                         OP.DESCRIPTION
                     FROM
-                        {{ ref("helix_stg_daily_epic_stg_clarity_order_proc") }} OP
-                        JOIN {{ ref("helix_stg_daily_epic_stg_clarity_pat_enc_hsp") }} PEH
+                        {{ source('helix_analytics_de_proj_raw', 'RAW_ORDER_PROC') }} OP
+                        JOIN {{ source('helix_analytics_de_proj_stg', 'STG_CLARITY_PAT_ENC_HSP') }} PEH
                             ON OP.PAT_ENC_CSN_ID = PEH.PAT_ENC_CSN_ID
                     WHERE
                         OP.PROC_ID IN (3232, 102618, 299, 102614, 301, 291, 295)

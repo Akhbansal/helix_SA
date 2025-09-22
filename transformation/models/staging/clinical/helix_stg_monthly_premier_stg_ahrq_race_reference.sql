@@ -16,7 +16,8 @@
         this,
         var('batch_name'),
         model.original_file_path,
-        var('where_clause_source_col_name')
+        var('where_clause_source_col_name'),
+        'SOURCE_LAST_MODIFIED_UTC',
     )}}","truncate table  IF EXISTS {{this}} ","{{ set_query_tagging() }}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
@@ -34,9 +35,8 @@
 SELECT  
     RACE_CD_REF.RACE AS RACE,
     RACE_CD_REF.RACE_DESC AS RACE_DESC,
-
+    RACE_CD_REF.SOURCE_LAST_MODIFIED_UTC AS LAST_MODIFIED_DATE,
     'PREMIER' AS DATA_SOURCE_NAME,
-    RACE_CD_REF.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
 FROM
     {{ source("helix_analytics_de_premier_proj_raw", "RAW_PREM_RACE_CODE_REFERENCE") }} RACE_CD_REF

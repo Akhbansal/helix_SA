@@ -143,12 +143,16 @@ SELECT
     RAW_CLARITY_DEP.CLM_ALT_STATE_C AS CLM_ALT_STATE_C,
     RAW_CLARITY_DEP.CLM_ALT_ZIP AS CLM_ALT_ZIP,
     RAW_CLARITY_DEP.CLM_ALT_PHONE AS CLM_ALT_PHONE,
+    RAW_CLARITY_DEP_4.SERVICE_GROUPER_C AS SERVICE_GROUPER_C,
     'EPIC' AS DATA_SOURCE_NAME,
     RAW_CLARITY_DEP.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
 FROM
     {{ source("helix_analytics_de_proj_raw", "RAW_CLARITY_DEP") }} RAW_CLARITY_DEP
+
+    left join {{ source("helix_analytics_de_proj_raw", "RAW_CLARITY_DEP_4") }} RAW_CLARITY_DEP_4 
+    on RAW_CLARITY_DEP.DEPARTMENT_ID = RAW_CLARITY_DEP_4.DEPARTMENT_ID
     
 
 {% if is_incremental() %}

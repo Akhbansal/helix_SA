@@ -215,7 +215,7 @@ mapped_visits_combined AS (
 		LEFT JOIN {{ ref('helix_stg_daily_epic_stg_clarity_fin_referral') }} c ON c.NATIVE_PROCEDUREORDERID = a.procedure_order_epic_id
 		LEFT JOIN prov d ON trim(c.NATIVE_REFERREDTOPROVIDERID) = d.NATIVEPROVIDERID
 		LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_PROVIDER") }} lpe ON lpe.PROVIDER_ID_SK = d.PROVIDER_ID
-		LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_DEPARTMENT") }} e ON e.NATIVE_DEPARTMENT_ID = c.REFERREDTODEPARTMENTKEY 
+		LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_DEPARTMENT") }} e ON e.NATIVE_DEPARTMENT_ID = CAST(c.REFERREDTODEPARTMENTKEY as varchar)
         LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_FACILITY_CAREUNIT") }}  fcru ON fcru.NATIVE_DEPARTMENT_ID = e.NATIVE_DEPARTMENT_ID  AND fcru.IS_DEPARTMENT_YN = {{ var('fact_patient_referral')['IS_DEPARTMENT_YN'] }}
 ),
 ------------------ linked visits query for referrals linked to a visit--
@@ -254,9 +254,9 @@ Linked_visits AS (
 		LEFT JOIN {{ ref('helix_stg_daily_epic_stg_clarity_cdw_fin_department_grouper_custom') }} m ON m.DEPARTMENT_ID = g.NATIVE_DEPARTMENT_ID 
 		LEFT JOIN  {{ source("helix_analytics_de_proj_stg", "STG_CLARITY_PAT_ENC") }} enc ON enc.REFERRAL_ID = f.REFERRALEPICID
 		left JOIN {{ source("helix_analytics_de_proj_cdw", "FACT_APPOINTMENT") }} o ON enc.PAT_ENC_CSN_ID = o.NATIVE_APPOINTMENT_ID
-		LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_DEPARTMENT") }} p ON p.NATIVE_DEPARTMENT_ID = f.REFERREDTODEPARTMENTKEY 
+		LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_DEPARTMENT") }} p ON p.NATIVE_DEPARTMENT_ID = CAST(f.REFERREDTODEPARTMENTKEY as varchar)
         LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_FACILITY_CAREUNIT") }}  fcru2 ON fcru2.NATIVE_DEPARTMENT_ID = p.NATIVE_DEPARTMENT_ID  AND fcru2.IS_DEPARTMENT_YN = {{ var('fact_patient_referral')['IS_DEPARTMENT_YN'] }}
-		left join {{ source("helix_analytics_de_proj_cdw", "DIM_DEPARTMENT") }} q ON q.NATIVE_DEPARTMENT_ID = o.NATIVE_DEPT_ID 
+		left join {{ source("helix_analytics_de_proj_cdw", "DIM_DEPARTMENT") }} q ON q.NATIVE_DEPARTMENT_ID = CAST(o.NATIVE_DEPT_ID as varchar)
         LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_FACILITY_CAREUNIT") }}  fcru3 ON fcru3.NATIVE_DEPARTMENT_ID = p.NATIVE_DEPARTMENT_ID  AND fcru3.IS_DEPARTMENT_YN = {{ var('fact_patient_referral')['IS_DEPARTMENT_YN'] }}
 		left join {{ ref('helix_stg_daily_epic_stg_clarity_cdw_fin_department_grouper_custom') }} r ON r.DEPARTMENT_ID = q.NATIVE_DEPARTMENT_ID 
 	WHERE b.NON_MED_ORDER_TYPE_DESCRIPTION =  {{ var('fact_patient_referral')['NONMEDORDERTYPEDESC'] }} 
@@ -564,5 +564,6 @@ FROM
     WHERE CTE.LAST_MODIFIED_DATE > (select COALESCE(max(FACT_PATIENT_REFERRAL.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
     AND  {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 {% endif %}
+
 
         

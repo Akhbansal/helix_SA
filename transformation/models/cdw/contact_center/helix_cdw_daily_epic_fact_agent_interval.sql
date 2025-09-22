@@ -8,7 +8,7 @@
 {{ config(
     materialized='incremental',
     alias='FACT_AGENT_INTERVAL',
-    unique_key='AGENT_INTERVAL_ID',
+    unique_key=['RECOVERY_ID'],
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
         source('helix_analytics_de_proj_stg', 'STG_CC_AGENT_INTERVAL'),
@@ -49,8 +49,8 @@ SELECT
     COALESCE(
            (SELECT MAX(AGENT_INTERVAL_ID) 
            FROM {{ source('helix_analytics_de_proj_cdw','FACT_AGENT_INTERVAL')}}), 0
-       ) + ROW_NUMBER() OVER (ORDER BY STG_CISCO_CALL_CENTER_AGENT.AGENT_ID_SK) AS AGENT_INTERVAL_ID,
-    STG_CISCO_CALL_CENTER_AGENT.AGENT_ID_SK AS AGENT_ID,
+       ) + ROW_NUMBER() OVER (ORDER BY DIM_CALL_CENTER_AGENT.AGENT_ID_SK) AS AGENT_INTERVAL_ID,
+    DIM_CALL_CENTER_AGENT.AGENT_ID_SK AS AGENT_ID,
     CAST(STG_CC_AGENT_INTERVAL.DATETIME AS DATE) AS CALL_DATE,
     TO_CHAR(STG_CC_AGENT_INTERVAL.DATETIME, 'HH24:MI:SS') AS CALL_TIME, 
     STG_CC_AGENT_INTERVAL.AVAILABLEINMRDTIME AS AVAILABLE_IN_MRD_TIME,
@@ -81,9 +81,9 @@ SELECT
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
 FROM
     {{ ref("helix_stg_daily_epic_stg_cc_agent_interval") }} STG_CC_AGENT_INTERVAL
-    LEFT JOIN {{ ref('helix_stg_daily_epic_stg_cisco_call_center_agent') }} STG_CISCO_CALL_CENTER_AGENT 
-	ON STG_CISCO_CALL_CENTER_AGENT.CISCO_SKILL_TARGET_ID = STG_CC_AGENT_INTERVAL.SKILLTARGETID
-{% if is_incremental() %}
+    LEFT JOIN {{ source('helix_analytics_de_proj_cdw','DIM_CALL_CENTER_AGENT') }}  
+	ON DIM_CALL_CENTER_AGENT.NATIVE_SOURCE_ID = STG_CC_AGENT_INTERVAL.SKILLTARGETID
+   {% if is_incremental() %}
     WHERE STG_CC_AGENT_INTERVAL.LAST_MODIFIED_DATE > (select COALESCE(max(FACT_AGENT_INTERVAL.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
     AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 {% endif %}

@@ -9,7 +9,7 @@
 {{ config(
     materialized='incremental',
     alias='STG_CLARITY_LAND_PSTV_PTHLGY_RSLT',
-    unique_key='MRN',
+    unique_key=[],
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
         source('helix_analytics_de_proj_raw_caboodle', 'RAW_LabComponentDim'),
@@ -17,7 +17,7 @@
         var('batch_name'),
         model.original_file_path,
         ''
-    )}}","{{ set_query_tagging() }}"],
+    )}}","{{ set_query_tagging() }}","truncate table {{this}}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
     "{{update_post_data_load_task_run_stats(
@@ -169,7 +169,6 @@ SELECT
     CTE.CaseName AS CASE_NAME,
     CTE.ComponentResult AS CMPNNT_RSLT,
     CTE.ComponentValue AS CMPNNT_VALUE,
-    -- CTE.PSTV_PTHLGY_RSLT_RANK AS PSTV_PTHLGY_RSLT_RANK,
     NULL AS PSTV_PTHLGY_RSLT_RANK,
     CTE.ProviderEpicID AS PROVIDER_EPIC_ID,
     CTE.PayorEpicId AS PAYOR_EPIC_ID,
@@ -181,7 +180,6 @@ SELECT
     CTE.departmentname AS ORDERING_DEPARTMENT,
     CTE.sourcetype AS SOURCE_TEST_REQUEST,
     'EPIC' AS DATA_SOURCE_NAME,
-    CURRENT_TIMESTAMP AS LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
 FROM
@@ -189,8 +187,7 @@ FROM
     
 
 {% if is_incremental() %}
-    WHERE LAST_MODIFIED_DATE > (select COALESCE(max(STG_CLARITY_LAND_PSTV_PTHLGY_RSLT.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
-    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+    WHERE   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 {% endif %}
 
         

@@ -1,17 +1,24 @@
 version: 2
 
 sources:
+
+  - name: "helix_analytics_de_proj_raw_carts"
+    database: "{{ env_var('DBT_RAW_DB') }}"
+    schema: RAW_CARTS
+    tables:
+      - name: "RAW_CARTS" 
   
   - name: "helix_analytics_de_proj_raw_hcm"
-    database: HELIX_DB_RAW_DEV
+    database: "{{ env_var('DBT_RAW_DB') }}"
     schema: RAW_HCM
     tables:
       - name: "RAW_CLARITY_HCM_EMPLOYEE" 
 
   - name: "helix_analytics_de_proj_raw_cisco"
-    database: HELIX_DB_RAW_DEV
+    database: "{{ env_var('DBT_RAW_DB') }}"
     schema: RAW_CISCO_CALL_CENTER
     tables:
+      - name: "RAW_V_CALLTYPENAME" 
       - name: "RAW_PERSON" 
       - name: "RAW_V_FCR"
       - name: "RAW_V_AGENTMAPPING_V2"
@@ -19,6 +26,8 @@ sources:
       - name: "RAW_DIALER_DETAIL"
       - name: "RAW_V_CSAT_V4"
       - name: "RAW_AGENT_EVENT_DETAIL"
+      - name: "RAW_T_CAMPAIGN"
+      - name: "RAW_T_AGENT_EVENT_DETAIL"
       - name: "RAW_CAMPAIGN"
       - name: "RAW_F_ARHB_INACTIVE_TX_TEMP"
       - name: "RAW_T_SKILL_GROUP"
@@ -29,55 +38,63 @@ sources:
       - name: "RAW_T_AGENT_INTERVAL"
 
   - name: "helix_analytics_de_proj_raw_echo"
-    database: HELIX_DB_RAW_DEV
+    database: "{{ env_var('DBT_RAW_DB') }}"
     schema: RAW_ECHO
     tables:
-      - name: "RAW_ECHO_DRNAME"
-      - name: "RAW_ECHO_FACILITY"
-      - name: "RAW_ECHO_SECFILE"
-      - name: "RAW_ECHO_STFSTATU"
-
+      - name: "RAW_DRNAME"
+      - name: "RAW_FACILITY"
+      - name: "RAW_SECFILE"
+      - name: "RAW_STFSTATU"
   - name: "helix_analytics_de_proj_raw_calvary"
-    database: HELIX_DB_RAW_DEV
+    database: "{{ env_var('DBT_RAW_DB') }}"
     schema: RAW_CALVARY
     tables:
       - name: "RAW_CALVARY_MONTE_DIS"
 
 
   - name: "helix_analytics_de_proj_raw_cority"
-    database: HELIX_DB_RAW_DEV
+    database: "{{ env_var('DBT_RAW_DB') }}"
     schema: RAW_CORITY
     tables:
       - name: "RAW_FITTESTDETAILS"
 
 
   - name: "helix_analytics_de_proj_raw_ganey"
-    database: HELIX_DB_RAW_DEV
+    database: "{{ env_var('DBT_RAW_DB') }}"
     schema: RAW_PRESS_GANEY
     tables:
       - name: "AllPatient_PG555_HCAHPSDataFile"
+      - name: "RAW_VW_PRESSGANEY_ALLPATIENT_PG555_HCAHPS"
+      - name: "RAW_PG_PATIENT_LEVEL_DATA"
+      - name: "RAW_PG_RESPONSE_DEMOGRAPHICS"
+      - name: "RAW_PG_RESPONSE_ANALYSIS"
+      - name: "RAW_PG_RESPONSE_HCAHPS"
+      - name: "RAW_PG_RESPONSE_COMMENTS"
 
   - name: "helix_analytics_de_proj_raw_workers_comp"
-    database: HELIX_DB_RAW_DEV
+    database: "{{ env_var('DBT_RAW_DB') }}"
     schema: RAW_WORKERS_COMP
     tables:
-      - name: "RAW_CV_LOCATIONS"
-        description: "RAW_CV_LOCATIONS"
+      - name: "RAW_WORKERS_COMP_DIM_JOB_CLASS"
+      - name: "RAW_WORKERS_COMP_FOJP_MONTEFIORE_RTW"
+      - name: "RAW_WORKERS_COMP_MONTEFIORE_LOCATIONS"
+        description: "RAW_WORKERS_COMP_MONTEFIORE_LOCATIONS"
         columns:
             - name: LL1_CD
               description: "" 
               tests:
                 - not_null
                 - unique
-      - name: "RAW_INJURY_TYPE"       
-      - name: "RAW_INJURY_NATURE" 
-      - name: "RAW_CV_INJURY_CAUSE" 
-      - name: "RAW_CV_RTWWORKSTATUS"
-      - name: "RAW_CV_RTWOBSTACLES"
-      - name: "RAW_CV_RTWRESTRICTIONS"
+      - name: "RAW_WORKERS_COMP_DIM_INJURY_TYPE"       
+      - name: "RAW_WORKERS_COMP_DIM_NATURE_OF_INJURY" 
+      - name: "RAW_WORKERS_COMP_DIM_CAUSE_OF_INJURY" 
+      - name: "RAW_WORKERS_COMP_FOJP_MONTEFIORE_RTWWORKSTATUS"
+      - name: "RAW_WORKERS_COMP_FOJP_MONTEFIORE_RTWOBSTACLE"
+      - name: "RAW_WORKERS_COMP_FOJP_MONTEFIORE_RTWRESTRICTION"
+      - name: "RAW_WORKERS_COMP_FOJP_MONTEFIORE_CLAIMANTS"
   
   - name: "helix_analytics_de_proj_raw_exec_analysis"
-    database: HELIX_DB_RAW_DEV
+    database: "{{ env_var('DBT_RAW_DB') }}"
     schema: RAW_EXECUTIVE_ANALYTICS
 
     tables:
@@ -88,25 +105,37 @@ sources:
       - name: "RAW_CMI_BUDGET"
 
   - name: "helix_analytics_de_premier_proj_raw"
-    database: HELIX_DB_RAW_DEV
+    database: "{{ env_var('DBT_RAW_DB') }}"
     schema: RAW_PREMIER
-    tables:
+    tables:      
+      - name: "RAW_PREM_CLINICAL_FOCUS_GROUP_REFERENCE"
+      - name: "RAW_PREM_ICD10_DIAGNOSIS_CODE_ASSIGNMENTS"
+      - name: "RAW_PREM_CURRENT_PROCEDURAL_TERMINOLOGY"
+      - name: "RAW_PREM_PREMIER_STANDARD_ADMISSION_SOURCE_REFERENCE"
+      - name: "RAW_PREM_ICD10_PROCEDURE_CODE_ASSIGNMENTS" 
+      - name: "RAW_PREM_QUALITY_MEASURE_INDICATORS_REFERENCE"
+      - name: "RAW_PREM_CLINICAL_FOCUS_GROUP_REFERENCE_AUDIT"
+      - name: "RAW_PREM_ALL_PRACTITIONER"
+      - name: "RAW_PREM_INPATIENT_QUALITY_MEASURES"
+      - name: "RAW_PREM_HOSPITAL_ACQUIRED_CONDITIONS"
       - name: "RAW_PREM_PATIENT_SAFETY_INDICATORS"
       - name: "RAW_PREM_OUTPATIENT_QUALITY_MEASURES"
       - name: "RAW_PREM_PATIENT_SAFETY_INDICATORS90"
+      - name: "RAW_AHRQ_PATIENT_SAFETY_MEASURE"
       - name: "RAW_AHRQ_PATIENT_SAFETY_INDICATOR"
       - name: "RAW_AHRQ_PATIENT_SAFETY_INDICATOR90"
-      - name: "RAW_AHRQ_PATIENT_SAFETY_INDICATOR_OBSERVED_EXPECTED"
+      - name: "RAW_PREM_PATIENT_SAFETY_INDICATORS_OBSERVED_EXPECTED"
       - name: "RAW_CORE_PATIENT_ELEMENT"
       - name: "RAW_PATIENT_ICD_DIAGNOSIS_CODE_ASSIGNMENT"
       - name: "RAW_PREM_FACILITY_DEMOGRAPHIC"
       - name: "RAW_PREM_READMISSION_UPDATE"
       - name: "RAW_PREM_READMISSION_UPDATES"
+      - name: "RAW_PREM_PATIENT_SAFETY_INDICATOR_REFERENCE"
       - name: "RAW_PREM_PT_ICD_PRCDRE_CDE_ASGMTS"
       - name: "RAW_PREM_RESOURCE"
       - name: "RAW_PREM_ICD10_PROCEDURE_CODE_REFERENCE"
       - name: "RAW_PREM_RACE_CODE_REFERENCE"
-      - name: "RAW_PREM_PATIENT_ZIP_CDE_REFERENCE"
+      - name: "RAW_PREM_PATIENT_ZIP_CODE_REFERENCE"
       - name: "RAW_PREM_PATIENT_AGE_REFERENCE"
       - name: "RAW_PREM_POINT_OF_ORIGIN_REFERENCE"
       - name: "RAW_PREM_PRACTITIONER_REFERENCE"
@@ -125,7 +154,7 @@ sources:
       - name: "RAW_PREM_DISCHARGE_DATE_REFERENCE"
       - name: "RAW_PREM_CURRENT_PROCEDRAL_TRMNLGY"
       - name: "RAW_PREM_FACILITY_PAYER_REFERENCE"
-      - name: "RAW_PREM_ICD10_DGNSIS_CODE_RFRNCE"
+      - name: "RAW_PREM_ICD10_DIAGNOSIS_CODE_REFERENCE"
       - name: "RAW_PREM_PATIENT_CLINICAL_FOCUS_GROUP"
       - name: "RAW_HOSPITAL_ACQUIRED_CONDITIONS"
       - name: "RAW_ICD10_DIAGNOSIS_CODE_ASSIGNMENTS"
@@ -134,23 +163,27 @@ sources:
       - name: "RAW_INPATIENT_QUALITY_MEASURES"
       - name: "RAW_OUTPATIENT_QUALITY_MEASURES"
       - name: "RAW_PREM_AHRQ_QUALITY_INDICATORS"
+      - name: "RAW_RAD_ADM"
+      - name: "RAW_RAD_ADM_ICD"
+      - name: "RAW_RAD_CAND_INCL_EXCL_ADM"
       - name: "RAW_PREM_CORE_PATIENT_ELEMENTS"
       - name: "RAW_PREM_PREMIER_STANDARD_ADMISSION_TYPE_REFERENCE"
       - name: "RAW_PREM_PREMIER_STANDARD_PATIENT_TYPES_REFERENCE"
       - name: "RAW_PREM_FACILITY_CHARGE_CODES_REFERENCE_SPL"
       - name: "RAW_PREM_AHRQ_REFERENCE"
       - name: "RAW_PREM_HOSPITAL_AQUIRED_CONDITIONS_REFERENCE"
+      - name: "RAW_PREM_PATIENT_ICD_PROCEDURE_CODE_ASSIGNMENTS"
       
 
   - name: "helix_analytics_de_proj_raw_internal_reporting"
-    database: HELIX_DB_RAW_DEV
+    database: "{{ env_var('DBT_RAW_DB') }}"
     schema: RAW_INTERNAL_REPORTING
     tables:
       - name: "RAW_IPADC_BUDGET"
       - name: "RAW_FF_FIN_GROUPER"
 
   - name: "helix_analytics_de_proj_raw_caboodle"
-    database: HELIX_DB_RAW_DEV
+    database: "{{ env_var('DBT_RAW_DB') }}"
     schema: RAW_EPIC_CABOODLE
     tables:
       - name: "RAW_DATEDIM"
@@ -174,16 +207,13 @@ sources:
       - name: "RAW_DIAGNOSISDIM"
       - name: "RAW_AMBULATORY_REFERRALS_MAPPING"
       - name: "RAW_PS_CLINICAL_DEPARTMENT_GROUPER"
-      
-      
-
 
   - name: "helix_analytics_de_proj_raw_bkp"
-    database: HELIX_DB_RAW_DEV
+    database: "{{ env_var('DBT_RAW_DB') }}"
     schema: RAW_EPIC_CLARITY_BKP
     tables:
-      - name: "FF_CARTS"
-      - name: "RAW_CLARITY_FIT_TESTING"
+      - name: "RAW_ZC_CHIEF_COMPLAINT"
+      - name: "RAW_IP_DATA_STORE"
       - name: "RAW_ORDER_RAD_AUDIT"
       - name: "RAW_PROTOCOL_PERFORMED"
       - name: "RAW_HSP_ATND_PROV"
@@ -192,10 +222,27 @@ sources:
       - name: "RAW_ZC_TICKLER_REASON_TEMP"
 
   - name: "helix_analytics_de_proj_raw"
-    database: HELIX_DB_RAW_DEV
+    database: "{{ env_var('DBT_RAW_DB') }}"
     schema: RAW_EPIC_CLARITY
     tables:
+      - name: "RAW_CLARITY_INFECTIONS"
+      - name: "RAW_CARE_TEAM_EDIT_HX"
       - name: "RAW_ALLERGY_REACT_HX"
+      - name: "RAW_CHG_REVIEW_DX"
+      - name: "RAW_PROBLEM_LIST_HX"
+      - name: "RAW_ZC_DX_QUALIFIER"
+      - name: "RAW_CLARITY_UCL"
+      - name: "RAW_ZC_ADJUSTMENT_CAT"
+      - name: "RAW_ZC_TYPE_OF_SVC_HA"
+      - name: "RAW_HSP_TX_NDC_CODES"
+      - name: "RAW_HSP_ACCT_LAST_UPDATE"
+      - name: "RAW_CL_UB_REV_CODE"
+      - name: "RAW_HSP_ACCT_PAT_MRN"
+      - name: "RAW_HSP_ACCT_SBO"
+      - name: "RAW_HSP_ACCT_CVG_LIST"
+      - name: "RAW_HSP_ACCOUNT_3"
+      - name: "RAW_HSP_ACCOUNT_2"
+      - name: "RAW_ZC_LOC_RPT_GRP_8"
       - name: "RAW_F_MU_OBJ_EH_PLACED_ORDER"
       - name: "RAW_D_PROV_PRIMARY_HIERARCHY"
       - name: "RAW_FIN_SUBDIV"
@@ -211,7 +258,6 @@ sources:
       - name: "RAW_HSP_ACCT_PAT_CSN"
       - name: "RAW_CLARITY_EMP_HB_SA"
       - name: "RAW_CLARITY_EMP_AR_SA"
-      - name: "RAW_HSP_ACCT_LAST_UPDATE"
       - name: "RAW_ZC_CODE_TYPE"
       - name: "RAW_ZC_ANES_SUP_PX_TYP"
       - name: "RAW_ZC_RSH_CHG_SRC"
@@ -222,6 +268,7 @@ sources:
       - name: "RAW_HSP_TRANSACTIONS"
       - name: "RAW_ZC_USER_STATUS"
       - name: "RAW_CLARITY_EMP"
+
       - name: "RAW_ZC_PROD_TYPE"
       - name: "RAW_ZC_PLAN_TYPE"
       - name: "RAW_ZC_COVERAGE_TYPE"
@@ -265,7 +312,7 @@ sources:
       - name: "RAW_CLARITY_BILLING_WORK_QUEUE"
       - name: "RAW_CLARITY_ACCOUNT_HB"
       - name: "RAW_CLARITY_ACCOUNT_HB_CLASS"
-      - name: "RAW_CLARITY_ZC_SER_RPT_GRP_7"
+      - name: "RAW_ZC_SER_RPT_GRP_7"
       - name: "RAW_CLARITY_LOC"
       - name: "RAW_PATIENT_RACE"
       - name: "RAW_CLARITY_DEPARTMENTDIM"
@@ -353,9 +400,9 @@ sources:
       - name: "RAW_CLARITY_EPP_2"
       - name: "RAW_CLARITY_CV_RTW"
       - name: "RAW_CLARITY_CV_CLAIMANT_SEGMENT"
-      - name: "RAW_CLARITY_ZC_EPM_RPT_GRP_17"
-      - name: "RAW_CLARITY_ZC_EPM_RPT_GRP_13"
-      - name: "RAW_CLARITY_EPM_2"
+      - name: "RAW_ZC_EPM_RPT_GRP_17"
+      - name: "RAW_ZC_EPM_RPT_GRP_13"
+      - name: "RAW_CLARITY_EPM_2_STG"
       - name: "RAW_CLARITY_PHONE_CALL_STATUS"
         description: "RAW_CLARITY_PHONE_CALL_STATUS"
         columns:
@@ -449,7 +496,7 @@ sources:
       - name: "RAW_RES_DB_MAIN"
       - name: "RAW_CLARITY_ZC_ACCT_CLASS_HA"
       - name: "RAW_CLARITY_ZC_PATIENT_STATUS"
-      - name: "RAW_CLARITY_INFECTIONS"
+      - name: "RAW_INFECTIONS"
       - name: "RAW_SPEC_DB_MAIN"
       - name: "RAW_CLARITY_ORDER_PROC"
       - name: "RAW_ORDER_PROC"
@@ -537,6 +584,9 @@ sources:
       - name: "RAW_ZC_CHG_REVIEW_ACT"
       - name : "RAW_ZC_DELETE_REASON"
       - name: "RAW_ZC_SKIP_REASON"
+      - name: "RAW_ALLERGY_HX"
+      - name: "RAW_ALLERGY"
+      - name: "RAW_CL_ELG"
       - name: "RAW_REGADDL_PAT"
       - name: "RAW_ORDER_PROC_2"
       - name: "RAW_ORDER_PROC_3"
@@ -546,15 +596,57 @@ sources:
       - name: "RAW_NOTE_ENC_INFO"
       - name: "RAW_ZC_CLINICAL_SVC"
       - name: "RAW_ZC_NOTE_SER"
+      - name: "DIM_PATIENT_ALLERGY"
+      - name: "RAW_ZC_PRC_RPT_GRP_6"
+      - name: "RAW_CLARITY_DEP_4"
+      - name: "RAW_ZC_SERVICE_GROUPER"
+      - name: "RAW_ZC_ACCT_CLASS_HA"
+      - name: "RAW_ZC_REQUESTED_SPEC"
+      - name: "RAW_MMC_CONSULT_TRACK_JOIN_TBL"
+      - name: "RAW_CHILD_NOTE_INFO"
+      - name: "RAW_OR_LOG_TIMING_EVENTS"
+      - name: "RAW_ZC_OR_SCHED_STATUS"
+      - name: "RAW_OR_LOG_ALL_PROC"
+      - name: "RAW_OR_CASE_ALL_PROC"
+      - name: "RAW_ZC_OR_PRIORITY"
+      - name: "RAW_ZC_OR_PAT_STATUS"
+      - name: "RAW_ZC_OR_CASE_CLASS"
+      - name: "RAW_OR_CASE_VIRTUAL"
   
-      
+
+  - name: "helix_analytics_de_proj_raw_access"
+    database: "{{ env_var('DBT_RAW_DB') }}"
+    schema: RAW_PATIENT_ACCESS
+    tables:
+      - name: "RAW_FF_FPG_CARTS"
+
 
   - name: "helix_analytics_de_proj_stg"
-    database: HELIX_DB_STG_DEV
+    database: "{{ env_var('DBT_STG_DB') }}"
     schema: STG_CLINICAL
     tables:
+      - name: "STG_PREM_DISCHARGE_DATE_REFERENCE"
+      - name: "STG_OR_CASE"
+      - name: "STG_CLARITY_HSP_ACCOUNT"
+      - name: "STG_CISCO_CALL_CENTER_KEY"
+      - name: "STG_CISCO_DIALER_DETAIL"
+      - name: "STG_CISCO_PERSON" 
+      - name: "STG_CISCO_CALL_CENTER_FCR_RULE" 
+      - name: "STG_CLARITY_PAT_ENC_HSP_TRANSFER" 
+      - name: "RA_INPATIENTSICD10DX"
+      - name: "STG_PREM_CURRENT_PROCEDURAL_TERMINOLOGY" 
+      - name: "STG_PREM_FACILITY_PAYER_REFERENCE"   
+      - name: "STG_PREM_ICD10_DGNSIS_CODE_RFRNCE"
       - name: "STG_F_IP_HSP_SUM_MED_ADMIN"
+      - name: "STG_RAD_PRE_FACT_ADM"
+      - name: "STG_RAD_FACT_INDX_ADM"
+      - name: "STG_RAD_ADM"
+      - name: "STG_RAD_ADM_ICD"
+      - name: "STG_RAD_CAND_INCL_EXCL_ADM"
       - name: "STG_MHS_CORE_MEASURE"
+      - name: "STG_FIN_CHG_REVIEW_DX"
+      - name: "STG_CLR_BILL_TRAN_PB"
+      - name: "STG_FIN_STG_PROC_ADJ_CATEGORY"
       - name: "STG_PRE_AR_CHG_HX"
       - name: "STG_CLARITY_CDW_REFERRAL_MAPPING"
       - name: "STG_CLARITY_CDW_FIN_DEPARTMENT_GROUPER_CUSTOM"
@@ -984,7 +1076,7 @@ sources:
       - name: "STG_BUDGET_ER_VISIT_DAILY"
       - name: "STG_AHRQ_PATIENT_SAFETY_INDICATOR"
       - name: "STG_AHRQ_PATIENT_SAFETY_INDICATOR90"
-      - name: "STG_AHRQ_PATIENT_SAFETY_INDICATOR_OBSERVED_EXPECTED"
+      - name: "STG_AHRQ_PATIENT_SAFETY_INDICATORS_OBSERVED_EXPECTED"
       - name: "STG_CORE_PATIENT_ELEMENT"
       - name: "STG_CL_CHRG_EDIT_RULE"
       - name: "STG_IPADC_BUDGET"
@@ -1007,7 +1099,7 @@ sources:
       - name: "STG_CLINICAL_INPATIENTS_ICD10DX" 
       - name: "STG_CLINICAL_AMBSURG_ICD10SX"
       - name: "STG_CLINICAL_ERVISITS_ICD10SX"
-      - name: "STG_CLINICAL_INPATIENTS_ICD10SX"
+      - name: "STG_CLINICAL_INPATIENT_ICD10SX"
       - name: "STG_CLINICAL_OPVISITS_ICD10DX_HB"
       - name: "STG_CLINICAL_OPVISITS_ICD10DX_PB"
       - name: "STG_CLINICAL_OPVISITS_ICD10DX_ENC"
@@ -1112,11 +1204,26 @@ sources:
       - name: "STG_RA_ADM"
       - name: "STG_RAD_FACT_ADM"
       - name: "STG_FPG_CARTS_ALLOCATION"
-      - name: "STG_RAD_FACT_INDX_ADM"
       - name: "STG_AVAILABILITY"
+      - name: "STG_ALLERGY_HX"
+      - name: "STG_ALLERGY"
+      - name: "STG_FF_FPG_CARTS"
+      - name: "STG_HSP_ACCOUNT"
+      - name: "STG_HSP_ACCT_PAT_MRN"
+      - name: "STG_HSP_ACCT_SBO"
+      - name: "STG_HSP_ACCT_LAST_UPDATE"
+      - name: "STG_HSP_TRANSACTIONS"
+      - name: "STG_CLARITY_UCL"
+      - name: "STG_CL_UB_REV_CODE"
+      - name: "STG_ZC_LOC_RPT_GRP_8"
+      - name: "STG_ZC_TYPE_OF_SVC_HA"
+      - name: "STG_HSP_TX_NDC_CODES"
+      - name: "STG_ZC_ADJUSTMENT_CAT"
       - name: "STG_AHRQ_PATIENT_SAFETY_INDICATORS90"
+
+
   - name: "helix_analytics_de_proj_audit"
-    database: HELIX_DB_META_DEV
+    database: "{{ env_var('DBT_META_DB') }}"
     schema: META_HELIX_PIPELINES 
     tables:
       - name: "TASK_METADATA"
@@ -1128,9 +1235,26 @@ sources:
       - name: "JOB_RUN_STATS"
 
   - name: "helix_analytics_de_proj_cdw"
-    database: HELIX_DB_CDW_DEV
+    database: "{{ env_var('DBT_CDW_DB') }}"
     schema: CDW_CLINICAL 
-    tables:   
+    tables: 
+      - name: "DIM_ROOM"
+      - name: "DIM_APPT_SCHEDULE_PROVIDER"
+      - name: "DIM_FACILITY_CARE_UNIT"
+      - name: "DIM_OR_ANESTHESIA_TYPE"
+      - name: "DIM_OR_PATIENT_TYPE"
+      - name: "DIM_OR_PROC_NOT_PERF"
+      - name: "DIM_ASA_CLASS"
+      - name: "FACT_AHRQ_PATIENT_READMISSION" 
+      - name: "DIM_CALL_CENTER_SKILL_GROUP" 
+      - name: "FACT_AHRQ_PATIENT_MEASURE" 
+      - name: "DIM_CALL_CENTER_IDLE_QUEUE"   
+      - name: "FACT_CALL_CENTER_QUEUE"  
+      - name: "FACT_CALL_CENTER_CSAT"  
+      - name: "DIM_CALL_CENTER_QUEUE" 
+      - name: "FACT_TRANSFER_FORM_DATA"  
+      - name: "DIM_AHRQ_FACILITY_REFERENCE"
+      - name: "DIM_AHRQ_PATIENT_SAFETY_MEASURE"  
       - name: "DIM_AHRQ_STATUS_REFERENCE"   
       - name: "FACT_AHRQ_PATIENT_ENCOUNTER_CPT"      
       - name: "DIM_PSI_IQI_VERSION"  
@@ -1139,6 +1263,13 @@ sources:
       - name: "DIM_ALLERGY_REACTION"
       - name: "DIM_ECHO_CLINICAL_DIVISION"
       - name: "DIM_ECHO_CLINICAL_DEPARTMENT"
+      - name: "DIM_READMISSION_WINDOW"
+      - name: "DIM_RAD_PLANNED_ADM_ICD"
+      - name: "DIM_RAD_ADM_TYPE"
+      - name: "DIM_HWR_DIAGNOSIS_EXCLUSION"
+      - name: "DIM_READMISSION_DISPOSITION_GROUP"
+      - name: "DIM_READMISSION_INDEX_PROCEDURE"
+      - name: "DIM_RAD_GROUP_ATTRIBUTE"
       - name: "FACT_PRE_AR_CHARGE_PRODUCTIVITY"
       - name: "FACT_BILLING_TRANSACTION"
       - name: "FACT_PRE_AR_CHARGE_DIAGNOSIS"
@@ -1169,6 +1300,7 @@ sources:
             - unique
             - not_null
       - name: "DIM_BILL_AREA"
+      - name: "DIM_PCP_PROVIDER"
       - name: "DIM_BILL_AREA_GROUPER"
       - name: "DIM_LOOKUPDEPARTMENT"
       - name: "DIM_LOOKUPDRG"
@@ -1201,12 +1333,14 @@ sources:
       - name: "DIM_MARITAL_STATUS"
       - name: "DIM_PATIENT_STATUS"
       - name: "DIM_EMPLOYMENT_STATUS"
+      - name: "DIM_APPOINTMENT_TYPE"
       - name: "DIM_PLACE_OF_SERVICE"
       - name: "DIM_ADMIT_LOCATION_TYPE"
       - name: "DIM_FACILITY"
       - name: "DIM_EPIC_APP_STATUS"
       - name: "DIM_USER"
-      - name: "DIM_SERVICE_AREA"
+      - name: "DIM_SERVICE_AREA"      
+      - name: "DIM_SERVICE"
       - name: "FACT_FINDING"
       - name: "FACT_NON_MEDICATION_ORDER"
       - name: "DIM_CPOE_TYPE"
@@ -1221,6 +1355,7 @@ sources:
       - name: "DIM_HIV_LAB_TEST"
       - name: "FACT_LAB"
       - name: "DIM_DATE"
+      - name: "DIM_PATIENT_PCP"
       - name: "DIM_PATIENT"
       - name: "FACT_ER_HIV"
       - name: "DIM_CALVARY_PATIENT"
@@ -1244,6 +1379,11 @@ sources:
       - name: "DIM_EPIC_DISPOSITION"
       - name: "DIM_DEPARTMENT"
       - name: "DIM_APPOINTMENT_STATUS"      
+      - name: "DIM_ACCOUNT_REFUND_SEND_TO"
+      - name: "DIM_ACCOUNT_TRANSACTION_TYPE"
+      - name: "DIM_ACCOUNT_TRANSACTION_SOURCE"
+      - name: "DIM_FINANCIAL_CLASS"
+      - name: "DIM_COST_CENTER"
       
       - name: "DIM_DEPARTMENT_GROUP"
       - name: "DIM_EPIC_PROVIDERS" 
@@ -1291,7 +1431,6 @@ sources:
       - name: "DIM_INPATIENT_ENCOUNTER_TYPE"
       - name: "DIM_DRG"
       - name: "DIM_MEDICARE_DRG"
-      - name: "FACT_AHRQ_PATIENT_MEASURE"
       - name: "DIM_TIME_OF_DAY"
       - name: "FACT_CALL_CENTER_CALL"
       - name: "DIM_SURVEY_QUESTION"
@@ -1346,7 +1485,7 @@ sources:
       - name: "DIM_CANCER_CENTER_PROCEDURE"
       - name: "DIM_CANCER_OR_LOCATION"
       - name: "DIM_AHRQ_DISCH_DT_REF"
-      - name: "DIM_AHRQ_PROCDRL_TRMNLGY_REF"
+      - name: "DIM_AHRQ_PROCEDURAL_TERMINOLOGY_REFERENCE"
       - name: "DIM_AHRQ_PAYOR_REFERENCE"
       - name: "DIM_AHRQ_ICD10_DX_CODE_REF"
       - name: "FACT_AGENT_INTERVAL"
@@ -1375,14 +1514,20 @@ sources:
       - name: "DIM_READMISSION_PLANNED_ADM"
       - name: "FACT_ENCOUNTER_ICD10SX"
       - name: "VW_PLANNED_ADM_SX_ICD10"
+      - name: "FACT_ENCOUNTER_READMISSION"
+      - name: "FACT_ENCOUNTER_READMISSION_INDX"
+      - name: "RA_ERVISITSICD10DX"
+      - name: "RA_INPATIENTSICD10DX"
+      - name: "FACT_ENCOUNTER_READMISSION_ED"
+      - name: "FACT_ENCOUNTER_READMISSION_RAD"
+      - name: "STG_RAD_FACT_READM"
+      - name: "DIM_GRP_MEASURE_TYPE"
+      - name: "STG_VW_LOOKUP_ICD"
       - name: "VW_RA_STG2_F1_READM_G1_5_NEW"
       - name: "VW_RA_STG2_F1_READM_G6_10_NEW"
       - name: "VW_LOOKUP_ICD"
-      - name: "FACT_ENCOUNTER_READMISSION_INDX"
-      - name: "DIM_GRP_MEASURE_TYPE"
       - name: "VW_RA_STG2_F1_ADM_GRP6_10"
       - name: "VW_RA_STG2_F1_ADM_GRP1_5"
-      - name: "DIM_READMISSION_DISPOSITION_GROUP"
       - name: "FACT_ENCOUNTER_ICD9SX"
       - name: "VW_PLANNED_ADM_DX_ICD10"
       - name: "DIM_PROVIDER_CLINICAL_DEPARTMENT"
@@ -1397,9 +1542,6 @@ sources:
       - name: "VW_RA_NON_CMS_CAND_ICD10_NEW"
       - name: "DIM_PATIENT_EXPIRY"
       - name: "DIM_READMISSION_MEASURE_TYPE"
-      - name: "DIM_READMISSION_WINDOW"
-      - name: "FACT_ENCOUNTER_READMISSION_RAD"
-      - name: "FACT_ENCOUNTER_READMISSION_ED"
       - name: "DIM_WORKERS_COMP_LOCATION"  
       - name: "DIM_INJURY_TYPE"      
       - name: "DIM_INJURY_NATURE"
@@ -1408,9 +1550,34 @@ sources:
       - name: "FACT_RETURN_TO_WORK_OBSTACLE"
       - name: "FACT_RETURN_TO_WORK_RESTRICTION"
       - name: "DIM_DEPARTMENT_REPORT_GROUP"
+      - name: "DIM_ALLERGEN"
+      - name: "DIM_ALLERGY_STATUS"
+      - name: "DIM_ALLERGY_SEVERITY"
+      - name: "DIM_ALLERGEN_TYPE"
+      - name: "DIM_ALLERGY_REACTION_HX"
       - name: "DIM_ETHNICITY"
+      - name: "DIM_PATIENT_ALLERGY"
+      - name: "FACT_ENCOUNTER"
+      - name: "FACT_FPG_ENCOUNTER"
+      - name: "DIM_CALL_CENTER_IDLE_CODE"
+      - name: "DIM_CALL_CENTER_AGENT"
+      - name: "FACT_AHRQ_PATIENT_SAFETY_INDICATOR_OBSERVED"
+      - name: "FACT_CALL_CENTER_AGENT_IDLE"
+      - name: "RPT_PRE_AR_CHARGE_SNAPSHOT"
+      - name: "DIM_BILLING_HB_ADMIT_SOURCE"
+      - name: "DIM_BILLING_HB_ADMIT_TYPE"
+      - name: "DIM_HB_DISCH_DISPOSITION"
+      - name: "DIM_ACCOUNT_BASE_CLASS"
+      - name: "DIM_ACCOUNT_CODING_STATUS"
+      - name: "DIM_GUARANTOR_ACCOUNT"
+      - name: "DIM_BILLING_HB_STATUS"
+      - name: "DIM_SELF_PAY_STATUS"
+      - name: "DIM_AHRQ_ZIP_CODE_REFERENCE"
+      - name: "FF_FIN_GROUPER"
+
+
   - name: "helix_analytics_de_proj_raw_careport"
-    database: HELIX_DB_RAW_DEV
+    database: "{{ env_var('DBT_RAW_DB') }}"
     schema: RAW_CAREPORT
     tables:
       - name: "RAW_CAREPORT_MONTEFIORE_PATIENT_ENCOUNTERS" 

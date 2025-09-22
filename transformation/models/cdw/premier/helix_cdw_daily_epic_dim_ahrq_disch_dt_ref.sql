@@ -11,7 +11,7 @@
     alias='DIM_AHRQ_DISCH_DT_REF',
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
-        source('helix_analytics_de_premier_proj_raw', 'RAW_PREM_DISCHARGE_DATE_REFERENCE'),
+        source('helix_analytics_de_proj_stg', 'STG_PREM_DISCHARGE_DATE_REFERENCE'),
         this,
         var('batch_name'),
         model.original_file_path,

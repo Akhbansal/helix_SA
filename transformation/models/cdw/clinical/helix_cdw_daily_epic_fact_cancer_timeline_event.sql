@@ -65,7 +65,7 @@ PAT_CANCER_COHORT_ID_SK, MRN, DAY_ZERO_DATE,  PAT_KEY ,
                          pat.LAST_MODIFIED_DATE
                     from {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc
                     join {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat
-                        on cc.patient_id = pat.native_patient_id
+                        on cast(cc.patient_id as varchar) = CAST(pat.native_patient_id AS VARCHAR)
                     join {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_MED_RAD_TREATMENT')}} d
                         on pat.mrn = d.patient_mrn_id
                     join {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} g
@@ -79,9 +79,9 @@ PAT_CANCER_COHORT_ID_SK, MRN, DAY_ZERO_DATE,  PAT_KEY ,
                         and gg.triaged >= d.contact_date
                         and gg.triaged <= d.contact_date+30 
                     where d.contact_date >= cc.day_zero_date
-                    and d.contact_date >= to_date('01-sep-18','dd-mon-yy')
-                    and upper(d.visit_type) in ('RADIATION THERAPY/CHEMO','VERIFY AND TREAT SRS','STEREOTACTIC RADIOSURGERY','IRST DAY TX','BRACHYTHERAPY','INPATIENT TOMO DIRECT','VERIFY AND TREAT','VERIFY AND TREAT HELICAL','PROTOCOL TOMO HELICAL','VERIFY AND TREAT SBRT','INPATIENT TOMO HELICAL','RADIATION THERAPY','LAST TX','CHEMO TOMO HELICAL','VERIFY AND TREAT DIRECT','INPATIENT RADIATION THERAPY')
-                    and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in (5,20,21)
+                    and d.contact_date >= to_date('{{ var('fact_cancer_timeline_event')['cllctn_date'] }}','dd-mon-yy') 
+                    and upper(d.visit_type) in {{ var('fact_cancer_timeline_event')['visit_type'] }}
+                    and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in {{ var('fact_cancer_timeline_event')['cancer_intrdscplnry_team'] }}
                     and gg.er_disposition_description not in ('Inpatient Admission')
        ) where seq = 1),
 
@@ -96,7 +96,7 @@ rad.finalizing_datetime as finalizing_dttm,
 fdte.date_key as finalizing_datekey, 
             rad.exam_end_datetime as exam_end_dttm,
             rad.exam_end_datetime as exam_end_date_key, 
-ROUND(DATEDIFF('minute', TO_DATE(rad.order_sk::STRING, 'YYYYMMDD'), rad.finalizing_datetime), 0) as event_duration, 
+ROUND(DATEDIFF('minute',rad.ORDER_PLACED_DATETIME , rad.finalizing_datetime)) as event_duration,
 rad.pat_id as pat_key,
 rad.order_id,
 prc.procedure_category_id as category,
@@ -104,18 +104,18 @@ rad.order_sk,
 rad.accession_numerator AS event_identifier,
 'ACCESSION NUMBER' AS event_identifier_desc
 from {{ source('helix_analytics_de_proj_cdw','FACT_IMAGE_STUDY')}} rad
-join {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat on rad.pat_id = pat.native_patient_id
-join {{ source('helix_analytics_de_proj_cdw','DIM_PROCEDURE')}} prc on rad.procedure_id = prc.native_procedure_id 
-join {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} fdte on DATE_TRUNC('DAY', rad.finalizing_datetime) = TO_DATE(fdte.date_key::STRING, 'YYYYMMDD')
-join {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} ordte on DATE_TRUNC('DAY', rad.ORDER_PLACED_DATETIME) = TO_DATE(ordte.DATE_KEY::STRING, 'YYYYMMDD')
-join {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc on pat.native_patient_id = cc.patient_id
-join {{ source('helix_analytics_de_proj_cdw','FACT_APPOINTMENT')}} app    on rad.performing_csn_id = app.native_appointment_id
-    and app.native_appt_status_id = 14--completed
-where replace(replace(prc.procedure_category_id,'IMG'),'ORDERABLES')   in  (' CT ',' NM ',' MRI ',' MAMMOGRAPHY ',' US ' )
-and rad.finalizing_datetime >=to_date('01-jun-18','dd-mon-yy')
+join {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat on cast(rad.pat_id as varchar) = cast(pat.native_patient_id as varchar)
+join {{ source('helix_analytics_de_proj_cdw','DIM_PROCEDURE')}} prc on cast(rad.procedure_id as varchar) = cast(prc.native_procedure_id as varchar)
+join {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} fdte on rad.finalizing_datetime = fdte.actual_date
+join {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} ordte on rad.ORDER_PLACED_DATETIME = ordte.actual_date
+join {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc on pat.native_patient_id = cast(cc.patient_id as varchar)
+join {{ source('helix_analytics_de_proj_cdw','FACT_APPOINTMENT')}} app  on cast(rad.performing_csn_id as varchar) = cast(app.native_appointment_id as varchar)
+    and app.native_appt_status_id = '{{ var('fact_cancer_timeline_event')['apptstatusid'] }}' --completed
+where replace(replace(prc.procedure_category_id,'IMG'),'ORDERABLES')   in  {{ var('fact_cancer_timeline_event')['rad_col_category'] }}
+and rad.finalizing_datetime >=to_date('{{ var('fact_cancer_timeline_event')['rad_final_date'] }}','dd-mon-yy')
 and  upper(prc.procedure_name) not like '%OUTSIDE%REF%'
-and DATE_TRUNC('DAY', rad.order_placed_datetime) between DATE_TRUNC('DAY', cc.day_zero_date) -30
-    and DATE_TRUNC('DAY', cc.day_zero_date) + 60
+and rad.order_placed_datetime between dateadd('DAY', -30, cast(cc.day_zero_date as date))
+    and dateadd('DAY', 60, cast(cc.day_zero_date as date))
 ),
 CTE2 AS (
    select
@@ -181,10 +181,11 @@ EVENT_DESC_EXAM_END_FINAL,
      e.order_placed_dttm, e.order_datekey, e.finalizing_dttm,
      e.finalizing_datekey,
      e.exam_end_dttm, e.exam_end_date_key,
-     round((e.order_placed_dttm-cc.collection_date)*1400, 0) AS event_duration_coll_order,
-     round((e.finalizing_dttm-e.order_placed_dttm)*1400, 0) AS event_duration_order_final,
-     round((e.finalizing_dttm-cc.collection_date)*1400, 0) AS event_duration_coll_final,  
-     round((e.finalizing_dttm-e.exam_end_dttm)*1400, 0) AS event_duration_exam_end_final, --8/16/24 LA ADDED US 
+
+     ROUND(DATEDIFF('minute',e.order_placed_dttm , cc.collection_date), 0) as event_duration_coll_order, 
+     ROUND(DATEDIFF('minute',e.finalizing_dttm , e.order_placed_dttm), 0) as event_duration_order_final,
+     ROUND(DATEDIFF('minute',e.finalizing_dttm, cc.collection_date), 0) as event_duration_coll_final, 
+     ROUND(DATEDIFF('minute',e.finalizing_dttm , e.exam_end_dttm), 0) as event_duration_exam_end_final, --8/16/24 LA ADDED US 
 e.category, 
 'RADIOLOGY' AS event_category,
      'PATHOLOGY COLLECTION DATE AND RADIOLOGY ORDER PLACED DATE' AS event_desc_coll_ord,
@@ -213,16 +214,16 @@ e.order_sk AS key_end_exam_end, 'CDW_CLINICAL.FACT_IMAGE_STUDY' AS key_end_table
  pat.LAST_MODIFIED_DATE
 from
 {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc
-join {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat on cc.patient_id = pat.native_patient_id
+join {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat on cast(cc.patient_id as varchar) = pat.native_patient_id
 join rad e    on cc.pat_cancer_cohort_id_sk = e.PAT_CANCER_COHORT_ID_SK
 join {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} f    on DATE_TRUNC('DAY', cc.collection_date) = f.ACTUAL_DATE
 left join   {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_INTERDISCIPLINARY_TEAM')}} g    on cc.CANCER_INTERDISCIPLINARY_TEAM_ID = g.CANCER_INTERDISCIPLINARY_TEAM_ID_SK 
 left join {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_OCCURRENCE_TYPE')}} h    on cc.CANCER_OCCURRENCE_TYPE_ID = h.CANCER_OCCURRENCE_TYPE_ID_SK 
 where
 e.order_placed_dttm >= cc.collection_date
-and  cc.collection_date>=to_date('01-jun-18','dd-mon-yy')
-and e.finalizing_dttm >=to_date('01-jun-18','dd-mon-yy')
-and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in (5,20,21)
+and  cc.collection_date>=to_date('{{ var('fact_cancer_timeline_event')['rad_final_date'] }}','dd-mon-yy')
+and e.finalizing_dttm >=to_date('{{ var('fact_cancer_timeline_event')['rad_final_date'] }}','dd-mon-yy')
+and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in {{ var('fact_cancer_timeline_event')['cancer_intrdscplnry_team'] }}
 and (UPPER(cc.SPECIMEN_PROTOCOL) NOT like '%OUTSIDE%CONSULT%'
       or UPPER(cc.SPECIMEN_PROTOCOL) NOT like '%OUTSIDE%SLIDE%')
    )),
@@ -242,7 +243,7 @@ now AS (
         cc.day_zero_date AS first_verified_date_key,--doubt day_zero_date_key
         'PATHOLOGY'AS event_category,
         'PATHOLOGY ORDER PLACED AND FIRST FINAL VERIFIED' AS event_desc,
-        round((cc.day_zero_date - cc.order_datetime) * 1440) AS event_duration,
+        ROUND(DATEDIFF('minute',cc.day_zero_date , cc.order_datetime), 0) as event_duration,
         cc.pat_cancer_cohort_id_sk AS key_start,
         'CDW_CLINICAL.FACT_PATIENT_CANCER_COHORT' AS key_table_start,
         cc.pat_cancer_cohort_id_sk AS key_end,
@@ -261,20 +262,16 @@ cc.SPECIMEN_PROTOCOL cc_spcmn_prtcl,
  cc.OVERLAPPING_CANCER_FLAG as ovrlppng_cancer_flag, pat.LAST_MODIFIED_DATE
     FROM
 {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc
-        JOIN {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}}    pat ON cc.patient_id = pat.native_patient_id  
+        JOIN {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}}    pat ON cast(cc.patient_id as varchar) = pat.native_patient_id  
         JOIN {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}}     f ON DATE_TRUNC('DAY', cc.order_datetime) = f.ACTUAL_DATE
 left join   {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_INTERDISCIPLINARY_TEAM')}} g
         on cc.CANCER_INTERDISCIPLINARY_TEAM_ID =  g.CANCER_INTERDISCIPLINARY_TEAM_ID_SK 
 left join {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_OCCURRENCE_TYPE')}} h
         on cc.CANCER_OCCURRENCE_TYPE_ID = h.CANCER_OCCURRENCE_TYPE_ID_SK 
     WHERE
-            cc.day_zero_date >= TO_DATE('01-sep-18', 'dd-mon-yy')--??
+            cc.day_zero_date >= TO_DATE('{{ var('fact_cancer_timeline_event')['cllctn_date'] }}', 'dd-mon-yy')--??
  
-        AND cc.CANCER_INTERDISCIPLINARY_TEAM_ID NOT IN (
-            5,
-            20,
-            21
-        )
+        AND cc.CANCER_INTERDISCIPLINARY_TEAM_ID NOT IN {{ var('fact_cancer_timeline_event')['cancer_intrdscplnry_team'] }}
         AND ( upper(cc.SPECIMEN_PROTOCOL) NOT LIKE '%OUTSIDE%CONSULT%'
               OR upper(cc.SPECIMEN_PROTOCOL) NOT LIKE '%OUTSIDE%SLIDE%' )
         AND cc.order_datetime IS NOT NULL
@@ -323,13 +320,13 @@ SELECT DISTINCT
     g.rslt_verified_date AS day_zero_date,
     cc.patient_id as pat_key,
     g.case_type,
-    g.order_datetime,
+    to_timestamp(g.order_datetime) as order_datetime,
     h.date_key AS order_datekey,
     g.rslt_verified_date AS first_verified_date,
     TO_DATE(f.date_key::STRING, 'YYYYMMDD') as first_verified_date_key,
     'PATHOLOGY' AS event_category,
     'PATHOLOGY ORDER PLACED AND FIRST FINAL VERIFIED' AS event_desc,
-    round((g.rslt_verified_date - g.order_datetime) * 1440) AS event_duration,
+    ROUND(DATEDIFF('minute',g.rslt_verified_date ,to_timestamp(g.order_datetime)), 0) as event_duration,
     g.PSTV_PATHOLOGY_RESULT_ID  AS key_start,
     'STG_CLINICAL.STG_PSTV_PTHLGY_RSLT' AS key_table_start,
     g.PSTV_PATHOLOGY_RESULT_ID  AS key_end,
@@ -352,20 +349,16 @@ pat.LAST_MODIFIED_DATE
 
 FROM
          {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc
-    JOIN {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat ON cc.patient_id = pat.native_patient_id
-    JOIN {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_POSITIVE_PATHOLOGY_RESULT')}} g
+    JOIN {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat ON CAST(cc.patient_id AS VARCHAR) = pat.native_patient_id
+    JOIN {{ source('helix_analytics_de_proj_stg','STG_CLARITY_PSTV_PTHLGY_RSLT')}} g
     ON pat.native_patient_id = g.PATIENT_ID
-    JOIN {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} h ON DATE_TRUNC('DAY', g.order_datetime) = h.ACTUAL_DATE
+    JOIN {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} h ON to_date(g.order_datetime) = h.ACTUAL_DATE
     JOIN {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} f ON DATE_TRUNC('DAY', g.rslt_verified_date) = f.ACTUAL_DATE
     left join   {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_INTERDISCIPLINARY_TEAM')}} l
-    on cc.CANCER_INTERDISCIPLINARY_TEAM_ID = l.CANCER_INTERDISCIPLINARY_TEAM_ID_SK
+    on CAST(cc.CANCER_INTERDISCIPLINARY_TEAM_ID AS VARCHAR) = CAST(l.CANCER_INTERDISCIPLINARY_TEAM_ID_SK AS VARCHAR)
 WHERE
-    cc.day_zero_date >= TO_DATE('01-sep-18', 'dd-mon-yy')--??
-    AND cc.CANCER_INTERDISCIPLINARY_TEAM_ID NOT IN (
-        5,
-        20,
-        21
-    )
+    cc.day_zero_date >= TO_DATE('{{ var('fact_cancer_timeline_event')['cllctn_date'] }}', 'dd-mon-yy')--??
+    AND cc.CANCER_INTERDISCIPLINARY_TEAM_ID NOT IN {{ var('fact_cancer_timeline_event')['cancer_intrdscplnry_team'] }}
     AND ( upper(g.SPECIMEN_PROTOCOL) NOT LIKE '%OUTSIDE%SLIDE%'
           OR upper(g.SPECIMEN_PROTOCOL) NOT LIKE '%OUTSIDE%CONSULT%' )
     AND ( upper(cc.SPECIMEN_PROTOCOL) NOT LIKE '%OUTSIDE%SLIDE%'
@@ -404,11 +397,11 @@ SELECT
 ordering_dept,
  performing_lab,
  source_test_request,
+ path_order_auth_prov_key as providerid,
+ path_order_payor_key as payorid,
  cancer_occrrnc_type_desc,
 active_cancer_flag,
  ovrlppng_cancer_flag,
- path_order_auth_prov_key as providerid,
- path_order_payor_key as payorid,
  LAST_MODIFIED_DATE
 from now),
 
@@ -424,14 +417,14 @@ d.visit_type AS ct_visit_type
 from
 {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc
 join {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat
-on cc.patient_id = pat.native_patient_id
+on CAST(cc.patient_id AS VARCHAR) = pat.native_patient_id
 join {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_MED_RAD_TREATMENT')}} d
 on pat.mrn = d.patient_mrn_id
 where
 d.contact_date >= cc.day_zero_date
-and d.contact_date >= to_date('01-sep-18','dd-mon-yy')
+and d.contact_date >= to_date('{{ var('fact_cancer_timeline_event')['cllctn_date'] }}','dd-mon-yy')
 and upper(d.visit_type) = 'CT SIMULATION'
-and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in (5,20,21)  
+and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in {{ var('fact_cancer_timeline_event')['cancer_intrdscplnry_team'] }}  
 order by pat.mrn
 ),
 rad1 as (
@@ -478,7 +471,7 @@ cc.case_type,
  d.visit_type,
 'RADIATION ONCOLOGY' AS event_category,
 'RAD ONC COMPLETE CT SIMULATION AND FIRST COMPLETED RAD TREATMENT' AS event_desc,
-round((d.contact_date - ct_contact_date) * 1440) AS  event_duration,
+ROUND(DATEDIFF('minute',d.contact_date ,ct_contact_date), 0) as event_duration,
 d.CANCER_RADIATION_ONCOLOGY_TREATMENT_ID key_start,
  'CDW_CLINICAL.FACT_CANCER_MED_RAD_TREATMENT' AS key_table_start,
 d.CANCER_RADIATION_ONCOLOGY_TREATMENT_ID key_end,
@@ -500,11 +493,11 @@ h.CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION as cancer_intrdscplnry_team_desc,
 from
 {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc
 join {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat
-on cc.patient_id = pat.native_patient_id
+on CAST(cc.patient_id AS VARCHAR) = pat.native_patient_id
 join {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_MED_RAD_TREATMENT')}} d
 on pat.mrn = d.patient_mrn_id
 join ct e
-on e.pat_cancer_cohort_id_sk = cc.pat_cancer_cohort_id_sk
+on CAST(e.pat_cancer_cohort_id_sk AS VARCHAR) = CAST(cc.pat_cancer_cohort_id_sk AS VARCHAR)
 join {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} f
 on DATE_TRUNC('DAY', e.ct_contact_date) = f.ACTUAL_DATE
 join {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} g
@@ -515,9 +508,9 @@ on cc.CANCER_INTERDISCIPLINARY_TEAM_ID = h.CANCER_INTERDISCIPLINARY_TEAM_ID_SK
 on cc.CANCER_OCCURRENCE_TYPE_ID = i.CANCER_OCCURRENCE_TYPE_ID_SK 
 where d.contact_date >= cc.day_zero_date
 and d.contact_date>= e.ct_contact_date --rad th after ct sim date
-and d.contact_date >=  to_date('01-sep-18','dd-mon-yy')
-and upper(d.visit_type) in ('RADIATION THERAPY/CHEMO','VERIFY AND TREAT SRS','STEREOTACTIC RADIOSURGERY','IRST DAY TX','BRACHYTHERAPY','INPATIENT TOMO DIRECT','VERIFY AND TREAT','VERIFY AND TREAT HELICAL','PROTOCOL TOMO HELICAL','VERIFY AND TREAT SBRT','INPATIENT TOMO HELICAL','RADIATION THERAPY','LAST TX','CHEMO TOMO HELICAL','VERIFY AND TREAT DIRECT','INPATIENT RADIATION THERAPY')
-and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in (5,20,21)
+and d.contact_date >=  to_date('{{ var('fact_cancer_timeline_event')['cllctn_date'] }}','dd-mon-yy')
+and upper(d.visit_type) in {{ var('fact_cancer_timeline_event')['visit_type'] }}
+and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in {{ var('fact_cancer_timeline_event')['cancer_intrdscplnry_team'] }}
 
 
 ) where seq = 1
@@ -617,14 +610,14 @@ cc as
     (SELECT
 rank() over (order by cc.pat_cancer_cohort_id_sk) as min_cch_key,cc.pat_cancer_cohort_id_sk, pat.MRN,cc.DAY_ZERO_DATE,cc.END_DATE
 FROM {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc
-JOIN {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat ON cc.patient_id = pat.native_patient_id
+JOIN {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat ON CAST(cc.patient_id AS VARCHAR) = pat.native_patient_id
     ) where min_cch_key = 1),
 cc1 as --doubt
 (select PAT_CANCER_COHORT_ID_SK, DAY_ZERO_DATE, END_DATE from
     (SELECT
 dense_rank() OVER (partition by to_char(DAY_ZERO_DATE,'yyyy') order BY PAT_CANCER_COHORT_ID_SK,to_char(DAY_ZERO_DATE,'yyyy')) as min_cch_key,cc.pat_cancer_cohort_id_sk, pat.MRN,cc.DAY_ZERO_DATE,cc.END_DATE
 FROM {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc
-JOIN {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat ON cc.patient_id = pat.native_patient_id
+JOIN {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat ON CAST(cc.patient_id AS VARCHAR) = pat.native_patient_id
     ) where min_cch_key = 1),
 
 CTE5 AS (
@@ -647,7 +640,7 @@ WHERE
     rad.PATIENT_MRN_ID = pat.MRN and
 rad.APPOINTMENT_STATUS = 'Completed'
 -- AND rad.VISIT_ID = '575'
-AND rad.CONTACT_DATE >= TO_DATE('07/01/2016','mm/dd/yyyy')
+AND rad.CONTACT_DATE >= TO_DATE('{{ var('fact_cancer_timeline_event')['rad_onc_contact_date'] }}','mm/dd/yyyy')
     AND cc.DAY_ZERO_DATE <= rad.CONTACT_DATE
     AND cc.END_DATE > rad.CONTACT_DATE
 
@@ -664,7 +657,7 @@ cc.CASE_TYPE as EVENT_SUB_CATEGORY, pat.LAST_MODIFIED_DATE
 FROM
 {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc,
 {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat
-where cc.patient_id = pat.native_patient_id
+where cast(cc.patient_id as varchar) = pat.native_patient_id
 
 
 UNION ALL
@@ -680,7 +673,7 @@ cc.CASE_TYPE as EVENT_SUB_CATEGORY, pat.LAST_MODIFIED_DATE
 FROM
 {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc,
 {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat
-where cc.patient_id = pat.native_patient_id
+where cast(cc.patient_id as varchar) = pat.native_patient_id
 
 UNION ALL
 SELECT
@@ -695,7 +688,7 @@ cc.CASE_TYPE as EVENT_SUB_CATEGORY, pat.LAST_MODIFIED_DATE
 FROM
 {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc,
 {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat
-where cc.patient_id = pat.native_patient_id
+where cast(cc.patient_id as varchar) = pat.native_patient_id
 
 UNION ALL
 -- cc1 as --doubt
@@ -711,26 +704,26 @@ SELECT
   REPLACE(REPLACE(prc.procedure_category_id,'IMG'),'ORDERABLES') || ' - ' || prc.procedure_name AS EVENT_DESC,
   rad.ORDER_PLACED_DATETIME AS EVENT_START_DATE_TIME,  
   rad.FINALIZING_DATETIME AS EVENT_END_DATE_TIME,
-  ROUND((rad.FINALIZING_DATETIME - rad.ORDER_PLACED_DATETIME) * 1440)  AS EVENT_DURATION, 
-  rad.PAT_ID AS PATIENT_KEY,
+  ROUND(DATEDIFF('minute',rad.FINALIZING_DATETIME ,rad.ORDER_PLACED_DATETIME), 0) as event_duration,
+  rad.PAT_ID  AS PATIENT_KEY,
   --rad.ORDER_ID AS KEY,
 prc.procedure_category_id as EVENT_SUB_CATEGORY, pat.LAST_MODIFIED_DATE
 FROM
 {{ source('helix_analytics_de_proj_cdw','FACT_IMAGE_STUDY')}} rad
         JOIN cc1 on cc1.DAY_ZERO_DATE <= rad.ORDER_PLACED_DATETIME AND cc1.END_DATE > rad.ORDER_PLACED_DATETIME
-JOIN {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat ON rad.PAT_ID = pat.NATIVE_PATIENT_ID
+JOIN {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat ON cast(rad.PAT_ID as varchar) = pat.NATIVE_PATIENT_ID
 JOIN {{ source('helix_analytics_de_proj_cdw','DIM_ORDER_STATUS')}} ost ON rad.ORDER_STATUS_ID = ost.ORDER_STATUS_ID
-JOIN {{ source('helix_analytics_de_proj_cdw','DIM_PROCEDURE')}} prc ON rad.PROCEDURE_ID = prc.PROCEDURE_ID_SK
-JOIN {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} fdte ON DATE_TRUNC('DAY', rad.finalizing_datetime) = TO_DATE(fdte.date_key::STRING, 'YYYYMMDD')
-JOIN {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} ordte ON DATE_TRUNC('DAY', rad.ORDER_PLACED_DATETIME) = TO_DATE(ordte.DATE_KEY::STRING, 'YYYYMMDD')
+JOIN {{ source('helix_analytics_de_proj_cdw','DIM_PROCEDURE')}} prc ON cast(rad.PROCEDURE_ID as varchar) = cast(prc.PROCEDURE_ID_SK as varchar)
+JOIN {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} fdte ON TO_DATE(rad.finalizing_datetime) = fdte.actual_date
+JOIN {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} ordte ON TO_DATE(rad.ORDER_PLACED_DATETIME) = ordte.actual_date
 JOIN {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT_BASE_CLASS')}} pbc ON rad.PATIENT_BASE_CLASS_KEY = pbc.NATIVE_PATIENT_BASE_CLASS_ID
 JOIN {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT_ACCOUNT_CLASS')}} pac ON rad.PATIENT_ACCOUNT_CLASS_KEY = pac.ACCOUNT_CLASS_ID
-JOIN {{ source('helix_analytics_de_proj_cdw','DIM_DEPARTMENT')}} ordep ON rad.ORDERING_DEPARTMENT_ID = ordep.NATIVE_DEPARTMENT_ID
-JOIN {{ source('helix_analytics_de_proj_cdw','DIM_DEPARTMENT')}} perfdep ON rad.PERFORMING_DEPARTMENT_ID = perfdep.NATIVE_DEPARTMENT_ID
+JOIN {{ source('helix_analytics_de_proj_cdw','DIM_DEPARTMENT')}} ordep ON cast(rad.ORDERING_DEPARTMENT_ID as varchar) = ordep.NATIVE_DEPARTMENT_ID
+JOIN {{ source('helix_analytics_de_proj_cdw','DIM_DEPARTMENT')}} perfdep ON cast(rad.PERFORMING_DEPARTMENT_ID as varchar) = perfdep.NATIVE_DEPARTMENT_ID
 WHERE
 REPLACE(REPLACE(prc.procedure_category_id,'IMG'),'ORDERABLES')   IN  ( ' CT ',' NM ',' MRI ',' MAMMOGRAPHY '  )
-AND fdte.ACTUAL_DATE  >=  TO_DATE('06/01/2018','mm/dd/yyyy') and
-rad.PROCEDURE_ID  NOT IN  (45451,51112,21823,5521,466,28848,21066 ,43524,40242,51351,51386,51420,51421,51110,47945,    47951,31610,32014,5185,33146,26176,26179 ,51341,51348,51452,51455,51456,51475,51482,51486,191519,191520)
+AND fdte.ACTUAL_DATE  >=  TO_DATE('{{ var('fact_cancer_timeline_event')['img_stdy_dt'] }}','mm/dd/yyyy') and
+rad.PROCEDURE_ID  NOT IN {{ var('fact_cancer_timeline_event')['img_stdy_prc_key'] }} 
 ),
 
 CTE6 AS (select PAT_CANCER_COHORT_ID_SK, MRN, DAY_ZERO_DATE,  PAT_KEY ,
@@ -779,15 +772,15 @@ CTE6 AS (select PAT_CANCER_COHORT_ID_SK, MRN, DAY_ZERO_DATE,  PAT_KEY ,
                    row_number() OVER (partition by pat.mrn order by  d.taken_time desc) as seq1, pat.LAST_MODIFIED_DATE
                 from {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc
                 join {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}}  pat
-                    on cc.patient_id = pat.native_patient_id
+                    on cast(cc.patient_id as varchar) = pat.native_patient_id
                 join {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_MED_ONC_TREATMENT')}}  d
                     on pat.mrn = d.patient_mrn_id
                 join {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}}  e
                     on DATE_TRUNC('DAY', d.treatment_signed_datetime) = e.ACTUAL_DATE
                 left join  {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_INTERDISCIPLINARY_TEAM')}}  g
-                    on cc.CANCER_INTERDISCIPLINARY_TEAM_ID = g.CANCER_INTERDISCIPLINARY_TEAM_ID_SK
+                    on cast(cc.CANCER_INTERDISCIPLINARY_TEAM_ID as varchar) = cast(g.CANCER_INTERDISCIPLINARY_TEAM_ID_SK as varchar)
                 left join {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_OCCURRENCE_TYPE')}}  h
-                    on cc.CANCER_OCCURRENCE_TYPE_ID = h.CANCER_OCCURRENCE_TYPE_ID_SK 
+                    on cast(cc.CANCER_OCCURRENCE_TYPE_ID as varchar) = cast(h.CANCER_OCCURRENCE_TYPE_ID_SK as varchar)
                 join {{ source('helix_analytics_de_proj_cdw','FACT_INPATIENT_ENCOUNTER')}} f
                     on pat.native_patient_id = f.patient_id
                     and f.admitted >= d.taken_time
@@ -795,8 +788,8 @@ CTE6 AS (select PAT_CANCER_COHORT_ID_SK, MRN, DAY_ZERO_DATE,  PAT_KEY ,
                 left join {{ source('helix_analytics_de_proj_cdw','FACT_ER_ENCOUNTER')}} gg
                     on f.native_inpatient_id = gg.NATIVE_ER_VISIT_ID
                 where d.treatment_signed_datetime >= cc.day_zero_date
-                and d.treatment_signed_datetime >= to_date('01-sep-18','dd-mon-yy')
-                and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in (5, 20, 21)               
+                and d.treatment_signed_datetime >= to_date('{{ var('fact_cancer_timeline_event')['cllctn_date'] }}','dd-mon-yy')
+                and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in {{ var('fact_cancer_timeline_event')['cancer_intrdscplnry_team'] }}              
     ) where seq1 = 1
  UNION
 select PAT_CANCER_COHORT_ID_SK, mrn, day_zero_date,  pat_key ,
@@ -847,15 +840,15 @@ select PAT_CANCER_COHORT_ID_SK, mrn, day_zero_date,  pat_key ,
                 from
 {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc
                 join {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}}  pat
-                    on cc.patient_id = pat.native_patient_id
+                    on cast(cc.patient_id as varchar) = pat.native_patient_id
                 join {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_MED_ONC_TREATMENT')}} d
                     on pat.mrn = d.patient_mrn_id
                 join {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} e
                     on DATE_TRUNC('DAY', d.treatment_signed_datetime) = e.ACTUAL_DATE
                 left join  {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_INTERDISCIPLINARY_TEAM')}} g
-                    on cc.CANCER_INTERDISCIPLINARY_TEAM_ID = g.CANCER_INTERDISCIPLINARY_TEAM_ID_SK
+                    on cast(cc.CANCER_INTERDISCIPLINARY_TEAM_ID as varchar) = cast(g.CANCER_INTERDISCIPLINARY_TEAM_ID_SK as varchar)
                 left join {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_OCCURRENCE_TYPE')}} h
-                    on cc.CANCER_OCCURRENCE_TYPE_ID = h.CANCER_OCCURRENCE_TYPE_ID_SK 
+                    on cast(cc.CANCER_OCCURRENCE_TYPE_ID as varchar) = cast(h.CANCER_OCCURRENCE_TYPE_ID_SK as varchar)
                 join {{ source('helix_analytics_de_proj_cdw','FACT_INPATIENT_ENCOUNTER')}} f
                     on pat.native_patient_id = f.patient_id
                     and f.admitted >= d.order_datetime
@@ -864,8 +857,8 @@ select PAT_CANCER_COHORT_ID_SK, mrn, day_zero_date,  pat_key ,
                     on f.native_inpatient_id = gg.native_er_visit_id
                 where
 d.treatment_signed_datetime >= cc.day_zero_date
-                and d.treatment_signed_datetime >= to_date('01-sep-18','dd-mon-yy')
-                and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in (5, 20, 21)
+                and d.treatment_signed_datetime >= to_date('{{ var('fact_cancer_timeline_event')['cllctn_date'] }}','dd-mon-yy')
+                and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in {{ var('fact_cancer_timeline_event')['cancer_intrdscplnry_team'] }}
                 and upper(d.treatment_type) in ('ORALCHEMO')
     ) where seq1 = 1
  order by mrn),
@@ -918,15 +911,15 @@ CTE7 AS (select PAT_CANCER_COHORT_ID_SK, MRN, DAY_ZERO_DATE,  PAT_KEY ,
                     from
 {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc
                     join {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat
-                        on cc.patient_id = pat.native_patient_id
+                        on cast(cc.patient_id as varchar) = pat.native_patient_id
                     join {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_MED_RAD_TREATMENT')}} d
                         on pat.mrn = d.patient_mrn_id
                     join {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} g
                         on DATE_TRUNC('DAY', d.contact_date) = g.ACTUAL_DATE
                     left join {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_INTERDISCIPLINARY_TEAM')}} h
-                        on cc.CANCER_INTERDISCIPLINARY_TEAM_ID = h.CANCER_INTERDISCIPLINARY_TEAM_ID_SK
+                        on cast(cc.CANCER_INTERDISCIPLINARY_TEAM_ID as varchar) = cast(h.CANCER_INTERDISCIPLINARY_TEAM_ID_SK as varchar)
                     left join {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_OCCURRENCE_TYPE')}} i
-                        on cc.CANCER_OCCURRENCE_TYPE_ID = i.CANCER_OCCURRENCE_TYPE_ID_SK 
+                        on cast(cc.CANCER_OCCURRENCE_TYPE_ID as varchar) = cast(i.CANCER_OCCURRENCE_TYPE_ID_SK as varchar)
                     join {{ source('helix_analytics_de_proj_cdw','FACT_INPATIENT_ENCOUNTER')}} ff
                         on pat.native_patient_id = ff.patient_id
                         and ff.admitted >= d.contact_date
@@ -935,9 +928,9 @@ CTE7 AS (select PAT_CANCER_COHORT_ID_SK, MRN, DAY_ZERO_DATE,  PAT_KEY ,
                             on ff.native_inpatient_id = gg.native_er_visit_id
                     where
 d.contact_date >= cc.day_zero_date
-                    and d.contact_date >= to_date('01-sep-18','dd-mon-yy')
-                    and upper(d.visit_type) in ('RADIATION THERAPY/CHEMO','VERIFY AND TREAT SRS','STEREOTACTIC RADIOSURGERY','IRST DAY TX','BRACHYTHERAPY','INPATIENT TOMO DIRECT','VERIFY AND TREAT','VERIFY AND TREAT HELICAL','PROTOCOL TOMO HELICAL','VERIFY AND TREAT SBRT','INPATIENT TOMO HELICAL','RADIATION THERAPY','LAST TX','CHEMO TOMO HELICAL','VERIFY AND TREAT DIRECT','INPATIENT RADIATION THERAPY')
-                    and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in (5,20,21)
+                    and d.contact_date >= to_date('{{ var('fact_cancer_timeline_event')['cllctn_date'] }}','dd-mon-yy')
+                    and upper(d.visit_type) in {{ var('fact_cancer_timeline_event')['visit_type'] }}
+                    and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in {{ var('fact_cancer_timeline_event')['cancer_intrdscplnry_team'] }}
        ) where seq = 1),
 
 CTE8 AS( SELECT PAT_CANCER_COHORT_ID_SK, MRN, DAY_ZERO_DATE,  PAT_KEY ,
@@ -970,17 +963,17 @@ CTE8 AS( SELECT PAT_CANCER_COHORT_ID_SK, MRN, DAY_ZERO_DATE,  PAT_KEY ,
                     gg.discharged AS second_event_end_date_time,                 
                    row_number() OVER (partition by pat.mrn order by  d.taken_time desc) as seq1, pat.LAST_MODIFIED_DATE
                 from {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc
-                join {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}}  pat on cc.patient_id = pat.NATIVE_PATIENT_ID
+                join {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}}  pat on CAST(cc.patient_id AS VARCHAR) = pat.NATIVE_PATIENT_ID
                 join {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_MED_ONC_TREATMENT')}} d on pat.mrn = d.patient_mrn_id
                 join {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} e on DATE_TRUNC('DAY', d.treatment_signed_datetime) = e.ACTUAL_DATE
-                left join  {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_INTERDISCIPLINARY_TEAM')}} g on cc.CANCER_INTERDISCIPLINARY_TEAM_ID = g.CANCER_INTERDISCIPLINARY_TEAM_ID_SK
-                left join {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_OCCURRENCE_TYPE')}} h on cc.CANCER_OCCURRENCE_TYPE_ID = h.CANCER_OCCURRENCE_TYPE_ID_SK 
+                left join  {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_INTERDISCIPLINARY_TEAM')}} g on CAST(cc.CANCER_INTERDISCIPLINARY_TEAM_ID AS VARCHAR) = CAST(g.CANCER_INTERDISCIPLINARY_TEAM_ID_SK AS VARCHAR)
+                left join {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_OCCURRENCE_TYPE')}} h on CAST(cc.CANCER_OCCURRENCE_TYPE_ID AS VARCHAR) = CAST(h.CANCER_OCCURRENCE_TYPE_ID_SK AS VARCHAR)
                 join {{ source('helix_analytics_de_proj_cdw','FACT_ER_ENCOUNTER')}} gg on pat.native_patient_id = gg.native_patient_id
                     and gg.triaged >= d.taken_time
                     and gg.triaged <= d.taken_time+30 
                 where d.treatment_signed_datetime >= cc.day_zero_date
-                and d.treatment_signed_datetime >= to_date('01-sep-18','dd-mon-yy')
-                and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in (5, 20, 21)
+                and d.treatment_signed_datetime >= to_date('{{ var('fact_cancer_timeline_event')['cllctn_date'] }}','dd-mon-yy')
+                and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in {{ var('fact_cancer_timeline_event')['cancer_intrdscplnry_team'] }}
                 and gg.er_disposition_description not in ('Inpatient Admission')
     ) where seq1 = 1
 UNION
@@ -1014,18 +1007,18 @@ select PAT_CANCER_COHORT_ID_SK, mrn, day_zero_date,  pat_key ,
                     gg.discharged AS second_event_end_date_time,                 
                    row_number() OVER (partition by pat.mrn order by  d.taken_time DESC) as seq1, pat.LAST_MODIFIED_DATE
                 from {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc
-                join {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat on cc.patient_id = pat.native_patient_id
+                join {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat on CAST(cc.patient_id AS VARCHAR)= pat.native_patient_id
                 join {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_MED_ONC_TREATMENT')}} d on pat.mrn = d.patient_mrn_id
                 join {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} e on DATE_TRUNC('DAY', d.treatment_signed_datetime) = e.ACTUAL_DATE
-                left join  {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_INTERDISCIPLINARY_TEAM')}} g on cc.CANCER_INTERDISCIPLINARY_TEAM_ID = g.CANCER_INTERDISCIPLINARY_TEAM_ID_SK
-                left join {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_OCCURRENCE_TYPE')}} h on cc.CANCER_OCCURRENCE_TYPE_ID = h.CANCER_OCCURRENCE_TYPE_ID_SK 
+                left join  {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_INTERDISCIPLINARY_TEAM')}} g on CAST(cc.CANCER_INTERDISCIPLINARY_TEAM_ID AS VARCHAR) = CAST(g.CANCER_INTERDISCIPLINARY_TEAM_ID_SK AS VARCHAR)
+                left join {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_OCCURRENCE_TYPE')}} h on CAST(cc.CANCER_OCCURRENCE_TYPE_ID AS VARCHAR) = CAST(h.CANCER_OCCURRENCE_TYPE_ID_SK AS VARCHAR) 
                 join {{ source('helix_analytics_de_proj_cdw','FACT_ER_ENCOUNTER')}} gg
                     on pat.native_patient_id = gg.native_patient_id
                     and gg.triaged >= d.order_datetime
                     and gg.triaged <= d.order_datetime+30 
                 where d.treatment_signed_datetime >= cc.day_zero_date
-                and d.treatment_signed_datetime >= to_date('01-sep-18','dd-mon-yy')
-                and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in (5, 20, 21)
+                and d.treatment_signed_datetime >= to_date('{{ var('fact_cancer_timeline_event')['cllctn_date'] }}','dd-mon-yy')
+                and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in {{ var('fact_cancer_timeline_event')['cancer_intrdscplnry_team'] }}
                 and gg.er_disposition_description not in ('Inpatient Admission')
                 and upper(d.treatment_type) in ('ORALCHEMO')
     ) where seq1 = 1
@@ -1087,10 +1080,10 @@ cc.ORDERING_DEPARTMENT AS ordering_dept,
  h.CANCER_OCCURRENCE_TYPE_DESCRIPTION AS cancer_occrrnc_type_desc,
 cc.active_cancer_flag,
  cc.OVERLAPPING_CANCER_FLAG AS ovrlppng_cancer_flag ,
-   row_number() OVER (partition by d.case_name order by d.row_numerator asc) as seq, pat.LAST_MODIFIED_DATE
+   row_number() OVER (partition by cc.pat_cancer_cohort_id_sk order by d.procedure_finished_datetime desc) as seq, pat.LAST_MODIFIED_DATE
 from {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc
 join {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}}  pat
-on cc.patient_id = pat.native_patient_id
+on CAST(cc.patient_id AS VARCHAR) = pat.native_patient_id
 join {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_CENTER_PROCEDURE')}}  d
 on pat.mrn = d.patient_mrn_id
 join {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}}  e
@@ -1098,13 +1091,13 @@ on DATE_TRUNC('DAY', d.case_request_order_datetime) = e.ACTUAL_DATE
 join {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}}  f
 on DATE_TRUNC('DAY', d.procedure_finished_datetime) = f.ACTUAL_DATE
 left join  {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_INTERDISCIPLINARY_TEAM')}}  g
-on cc.CANCER_INTERDISCIPLINARY_TEAM_ID = g.CANCER_INTERDISCIPLINARY_TEAM_ID_SK
+on CAST(cc.CANCER_INTERDISCIPLINARY_TEAM_ID AS VARCHAR) = CAST(g.CANCER_INTERDISCIPLINARY_TEAM_ID_SK AS VARCHAR)
 left join {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_OCCURRENCE_TYPE')}}  h
-on cc.CANCER_OCCURRENCE_TYPE_ID = h.CANCER_OCCURRENCE_TYPE_ID_SK 
-where d.procedure_finished_datetime >= to_date('01-sep-18','dd-mon-yy')
+on CAST(cc.CANCER_OCCURRENCE_TYPE_ID AS VARCHAR) = CAST(h.CANCER_OCCURRENCE_TYPE_ID_SK AS VARCHAR)
+where d.procedure_finished_datetime >= to_date('{{ var('fact_cancer_timeline_event')['cllctn_date'] }}','dd-mon-yy')
 and upper(cancer_type) = 'MALIGNANT'
-and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in (5,20,21)
---and d.edw_delete_flg = 'N' -- doubt
+and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in {{ var('fact_cancer_timeline_event')['cancer_intrdscplnry_team'] }}
+and d.case_name is not null
 order by pat.mrn ---cc.patient_id
   ) where seq = 1
 UNION
@@ -1163,29 +1156,32 @@ cc.ORDERING_DEPARTMENT AS ordering_dept,
  h.CANCER_OCCURRENCE_TYPE_DESCRIPTION AS cancer_occrrnc_type_desc,
 cc.active_cancer_flag,
  cc.OVERLAPPING_CANCER_FLAG AS ovrlppng_cancer_flag ,
-row_number() OVER (partition by d.patient_encounter_csn_id order by  d.CANCER_PROCEDURE_SURGERY_ID asc) as seq, pat.LAST_MODIFIED_DATE
+row_number() OVER (partition by cc.pat_cancer_cohort_id_sk order by d.procedure_finished_datetime desc) as seq, pat.LAST_MODIFIED_DATE
 from {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc
 join {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}}  pat
-on cc.patient_id = pat.native_patient_id
+on CAST(cc.patient_id AS VARCHAR) = pat.native_patient_id
 join {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_CENTER_PROCEDURE')}}  d
 on pat.mrn = d.patient_mrn_id
---and cc.case_name = d.case_name
 join {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}}  e
 on DATE_TRUNC('DAY', d.case_request_order_datetime) = e.ACTUAL_DATE
 join {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}}  f
 on DATE_TRUNC('DAY', d.procedure_finished_datetime) = f.ACTUAL_DATE
 left join  {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_INTERDISCIPLINARY_TEAM')}}  g
-on cc.CANCER_INTERDISCIPLINARY_TEAM_ID = g.CANCER_INTERDISCIPLINARY_TEAM_ID_SK
+on CAST(cc.CANCER_INTERDISCIPLINARY_TEAM_ID AS VARCHAR) = CAST(g.CANCER_INTERDISCIPLINARY_TEAM_ID_SK AS VARCHAR)
 left join {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_OCCURRENCE_TYPE')}}  h
-on cc.CANCER_OCCURRENCE_TYPE_ID = h.CANCER_OCCURRENCE_TYPE_ID_SK 
-where d.procedure_finished_datetime >= to_date('01-sep-18','dd-mon-yy')
+on CAST(cc.CANCER_OCCURRENCE_TYPE_ID AS VARCHAR) = CAST(h.CANCER_OCCURRENCE_TYPE_ID_SK AS VARCHAR)
+where d.procedure_finished_datetime >= to_date('{{ var('fact_cancer_timeline_event')['cllctn_date'] }}','dd-mon-yy')
 and upper(d.cancer_type) = 'MALIGNANT'
-and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in (5,20,21)
+and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in {{ var('fact_cancer_timeline_event')['cancer_intrdscplnry_team'] }}
 --and d.edw_delete_flg = 'N' -- doubt
 and d.case_name is null
 order by pat.mrn
   ) where seq = 1),
   
+union_filter as(
+select *, row_number() OVER (partition by pat_cancer_cohort_id_sk order by procedure_finished_dttm desc) as seq from cte9
+),
+
 CTE10 AS (select
 PAT_CANCER_COHORT_ID_SK,
  MRN,
@@ -1227,7 +1223,7 @@ d.treatment_signed_datetime,
  d.taken_time,
                     'MEDICAL ONCOLOGY' AS event_category,
                     'MED ONC TREATMENT PLAN SIGNED AND FIRST TAKEN TIME INF/INJ' AS event_desc,
-                    round((d.taken_time - d.treatment_signed_datetime) * 1440)  AS event_duration,
+                    ROUND(DATEDIFF('minute',d.taken_time ,d.treatment_signed_datetime), 0) as event_duration,
                     d.CANCER_MED_ONC_TREATMENT_ID AS key_start,
  'CDW_CLINICAL.FACT_CANCER_MED_ONC_TREATMENT' AS key_table_start,
                     d.CANCER_MED_ONC_TREATMENT_ID AS key_end,
@@ -1247,437 +1243,421 @@ cc.active_cancer_flag,
                     row_number() OVER (partition by pat.mrn order by  d.taken_time asc) as seq1, pat.LAST_MODIFIED_DATE
                 from {{ source('helix_analytics_de_proj_cdw','FACT_PATIENT_CANCER_COHORT')}} cc
                 join {{ source('helix_analytics_de_proj_cdw','DIM_PATIENT')}} pat
-                    on cc.patient_id = pat.native_patient_id
+                    on CAST(cc.patient_id AS VARCHAR) = pat.native_patient_id
                 join {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_MED_ONC_TREATMENT')}} d
                     on pat.mrn = d.patient_mrn_id
                 join {{ source('helix_analytics_de_proj_cdw','DIM_DATE')}} e
                     on DATE_TRUNC('DAY', d.treatment_signed_datetime) = e.ACTUAL_DATE
                 left join  {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_INTERDISCIPLINARY_TEAM')}} g
-                    on cc.CANCER_INTERDISCIPLINARY_TEAM_ID = g.CANCER_INTERDISCIPLINARY_TEAM_ID_SK
+                    on CAST(cc.CANCER_INTERDISCIPLINARY_TEAM_ID AS VARCHAR) = CAST(g.CANCER_INTERDISCIPLINARY_TEAM_ID_SK AS VARCHAR)
                 left join {{ source('helix_analytics_de_proj_cdw','DIM_CANCER_OCCURRENCE_TYPE')}} h
-                    on cc.CANCER_OCCURRENCE_TYPE_ID = h.CANCER_OCCURRENCE_TYPE_ID_SK 
+                    on CAST(cc.CANCER_OCCURRENCE_TYPE_ID AS VARCHAR) = CAST(h.CANCER_OCCURRENCE_TYPE_ID_SK AS VARCHAR) 
                 where d.treatment_signed_datetime >= cc.day_zero_date
-                and d.treatment_signed_datetime >= to_date('01-sep-18','dd-mon-yy')
+                and d.treatment_signed_datetime >= to_date('{{ var('fact_cancer_timeline_event')['cllctn_date'] }}','dd-mon-yy')
                 and upper(d.treatment_type) not in ('ORALCHEMO')
-                and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in (5,20,21)
+                and cc.CANCER_INTERDISCIPLINARY_TEAM_ID not in  {{ var('fact_cancer_timeline_event')['cancer_intrdscplnry_team'] }}
     ) where seq = 1
-    and seq1 = 1)
+    and seq1 = 1),
 
+union_final as (
 
 select
-    COALESCE(
-        (select max(CANCER_TIMELINE_EVENTS_ID) from {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_TIMELINE_EVENT')}}), 0
-    ) + row_number() over (order by CTE1.PAT_CANCER_COHORT_ID_SK) as CANCER_TIMELINE_EVENTS_ID,
-    CTE1.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
-    CTE1.EVENT_CATEGORY as EVENT_CATEGORY,
-    CTE1.EVENT_DESCRIPTION as EVENT_DESCRIPTION,
-    CTE1.CONTACT_DATE as EVENT_START_DATE_TIME,
-    CTE1.TRIAGED as EVENT_END_DATETIME,
-    CTE1.EVENT_DURATION as EVENT_DURATION_MINUTES,
-    CTE1.MRN as MRN,
-    CTE1.PAT_KEY as PATIENT_ID,
-    CTE1.EVENT_IDENTIFIER as EVENT_IDENTIFIER,
-    CTE1.EVENT_IDENTIFIER_DESC as EVENT_IDENTIFIER_DESCRIPTION,
-    CTE1.CANCER_INTRDSCPLNRY_TEAM_DESC as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
-    CTE1.VISIT_TYPE as EVENT_SUB_CATEGORY,
-    CTE1.ORDERING_DEPT as EVENT_START_LOCATION,
-    CTE1.PERFORMING_LAB as EVENT_END_LOCATION,
-    CTE1.SOURCE_TEST_REQUEST as EVENT_PATIENT_CLASS,
-    CTE1.PROV_ID as EVENT_PROVIDER_ID,
-    CTE1.PAYOR_ID as EVENT_PAYOR_ID,
-    CTE1.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
-    CTE1.CANCER_OCCRRNC_TYPE_DESC as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
-    CTE1.ACTIVE_CANCER_FLAG as ACTIVE_CANCER_FLAG,
-    CTE1.OVRLPPNG_CANCER_FLAG as OVERLAPPING_CANCER_FLAG,
-    CTE1.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
-    'EPIC' as DATA_SOURCE_NAME,
-    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+CTE1.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
+
+CAST(CTE1.EVENT_CATEGORY AS VARCHAR) as EVENT_CATEGORY,
+
+CAST(CTE1.EVENT_DESCRIPTION AS VARCHAR) as EVENT_DESCRIPTION,
+
+CTE1.CONTACT_DATE as EVENT_START_DATE_TIME,
+
+CTE1.TRIAGED as EVENT_END_DATETIME,
+
+CTE1.EVENT_DURATION as EVENT_DURATION_MINUTES,
+
+CAST(CTE1.MRN AS VARCHAR) as MRN,
+
+CTE1.PAT_KEY as PATIENT_ID,
+
+CAST(CTE1.EVENT_IDENTIFIER AS VARCHAR) as EVENT_IDENTIFIER,
+
+CAST(CTE1.EVENT_IDENTIFIER_DESC AS VARCHAR) as EVENT_IDENTIFIER_DESCRIPTION,
+
+CAST(CTE1.CANCER_INTRDSCPLNRY_TEAM_DESC AS VARCHAR) as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
+
+CAST(CTE1.VISIT_TYPE AS VARCHAR) as EVENT_SUB_CATEGORY,
+
+CAST(CTE1.ORDERING_DEPT AS VARCHAR) as EVENT_START_LOCATION,
+
+CAST(CTE1.PERFORMING_LAB AS VARCHAR) as EVENT_END_LOCATION,
+
+CAST(CTE1.SOURCE_TEST_REQUEST AS VARCHAR) as EVENT_PATIENT_CLASS,
+
+CAST(CTE1.PROV_ID AS VARCHAR) as EVENT_PROVIDER_ID,
+
+CAST(CTE1.PAYOR_ID AS VARCHAR) as EVENT_PAYOR_ID,
+
+CTE1.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
+
+CAST(CTE1.CANCER_OCCRRNC_TYPE_DESC AS VARCHAR) as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
+
+CAST(CTE1.ACTIVE_CANCER_FLAG AS VARCHAR) as ACTIVE_CANCER_FLAG,
+
+CAST(CTE1.OVRLPPNG_CANCER_FLAG AS VARCHAR) as OVERLAPPING_CANCER_FLAG,
+    CTE1.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
 from CTE1
 
 union all
 
 select
-    COALESCE(
-        (select max(CANCER_TIMELINE_EVENTS_ID) from {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_TIMELINE_EVENT')}}), 0
-    ) + row_number() over (order by CTE2.PAT_CANCER_COHORT_ID_SK) as CANCER_TIMELINE_EVENTS_ID,
-    CTE2.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
-    CTE2.EVENT_CATEGORY as EVENT_CATEGORY,
-    CTE2.EVENT_DESC_COLL_ORD as EVENT_DESCRIPTION,
-    CTE2.CC_COLLECTION_DATE as EVENT_START_DATE_TIME,
-    CTE2.ORDER_PLACED_DTTM as EVENT_END_DATETIME,
-    CTE2.EVENT_DURATION_COLL_ORDER as EVENT_DURATION_MINUTES,
-    CTE2.MRN as MRN,
-    CTE2.PAT_KEY as PATIENT_ID,
-    CTE2.EVENT_IDENTIFIER as EVENT_IDENTIFIER,
-    CTE2.EVENT_IDENTIFIER_DESC as EVENT_IDENTIFIER_DESCRIPTION,
-    CTE2.CANCER_INTRDSCPLNRY_TEAM_DESC as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
-    CTE2.CATEGORY as EVENT_SUB_CATEGORY,
-    CTE2.ORDERING_DEPT as EVENT_START_LOCATION,
-    CTE2.PERFORMING_LAB as EVENT_END_LOCATION,
-    CTE2.SOURCE_TEST_REQUEST as EVENT_PATIENT_CLASS,
-    CTE2.PATH_ORDER_AUTH_PROV_KEY as EVENT_PROVIDER_ID,
-    CTE2.PATH_ORDER_PAYOR_KEY as EVENT_PAYOR_ID,
-    CTE2.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
-    CTE2.CANCER_OCCRRNC_TYPE_DESC as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
-    CTE2.ACTIVE_CANCER_FLAG as ACTIVE_CANCER_FLAG,
-    CTE2.OVRLPPNG_CANCER_FLAG as OVERLAPPING_CANCER_FLAG,
-    CTE2.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
-    'EPIC' as DATA_SOURCE_NAME,
-    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+CTE2.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
+
+CAST(CTE2.EVENT_CATEGORY AS VARCHAR) as EVENT_CATEGORY,
+
+CAST(CTE2.EVENT_DESC_COLL_ORD AS VARCHAR) as EVENT_DESCRIPTION,
+
+CTE2.CC_COLLECTION_DATE as EVENT_START_DATE_TIME,
+
+CTE2.ORDER_PLACED_DTTM as EVENT_END_DATETIME,
+
+CTE2.EVENT_DURATION_COLL_ORDER as EVENT_DURATION_MINUTES,
+
+CAST(CTE2.MRN AS VARCHAR) as MRN,
+
+CTE2.PAT_KEY as PATIENT_ID,
+
+CAST(CTE2.EVENT_IDENTIFIER AS VARCHAR) as EVENT_IDENTIFIER,
+
+CAST(CTE2.EVENT_IDENTIFIER_DESC AS VARCHAR) as EVENT_IDENTIFIER_DESCRIPTION,
+
+CAST(CTE2.CANCER_INTRDSCPLNRY_TEAM_DESC AS VARCHAR) as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
+
+CAST(CTE2.CATEGORY AS VARCHAR) as EVENT_SUB_CATEGORY,
+
+CAST(CTE2.ORDERING_DEPT AS VARCHAR) as EVENT_START_LOCATION,
+
+CAST(CTE2.PERFORMING_LAB AS VARCHAR) as EVENT_END_LOCATION,
+
+CAST(CTE2.SOURCE_TEST_REQUEST AS VARCHAR) as EVENT_PATIENT_CLASS,
+
+CAST(CTE2.PATH_ORDER_AUTH_PROV_KEY AS VARCHAR) as EVENT_PROVIDER_ID,
+
+CAST(CTE2.PATH_ORDER_PAYOR_KEY AS VARCHAR) as EVENT_PAYOR_ID,
+
+CTE2.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
+
+CAST(CTE2.CANCER_OCCRRNC_TYPE_DESC AS VARCHAR) as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
+
+CAST(CTE2.ACTIVE_CANCER_FLAG AS VARCHAR) as ACTIVE_CANCER_FLAG,
+
+CAST(CTE2.OVRLPPNG_CANCER_FLAG AS VARCHAR) as OVERLAPPING_CANCER_FLAG,
+    CTE2.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
 from CTE2
 
 union all
 
 select
-    COALESCE(
-        (select max(CANCER_TIMELINE_EVENTS_ID) from {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_TIMELINE_EVENT')}}), 0
-    ) + row_number() over (order by CTE2.PAT_CANCER_COHORT_ID_SK) as CANCER_TIMELINE_EVENTS_ID,
-    CTE2.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
-    CTE2.EVENT_CATEGORY as EVENT_CATEGORY,
-    CTE2.event_desc_ord_final as EVENT_DESCRIPTION,
-    CTE2.ORDER_PLACED_DTTM as EVENT_START_DATE_TIME,
-    CTE2.FINALIZING_DTTM as EVENT_END_DATETIME,
-    CTE2.EVENT_DURATION_ORDER_FINAL as EVENT_DURATION_MINUTES,
-    CTE2.MRN as MRN,
-    CTE2.PAT_KEY as PATIENT_ID,
-    CTE2.EVENT_IDENTIFIER as EVENT_IDENTIFIER,
-    CTE2.EVENT_IDENTIFIER_DESC as EVENT_IDENTIFIER_DESCRIPTION,
-    CTE2.CANCER_INTRDSCPLNRY_TEAM_DESC as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
-    CTE2.CATEGORY as EVENT_SUB_CATEGORY,
-    CTE2.ORDERING_DEPT as EVENT_START_LOCATION,
-    CTE2.PERFORMING_LAB as EVENT_END_LOCATION,
-    CTE2.SOURCE_TEST_REQUEST as EVENT_PATIENT_CLASS,
-    CTE2.PATH_ORDER_AUTH_PROV_KEY as EVENT_PROVIDER_ID,
-    CTE2.PATH_ORDER_PAYOR_KEY as EVENT_PAYOR_ID,
-    CTE2.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
-    CTE2.CANCER_OCCRRNC_TYPE_DESC as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
-    CTE2.ACTIVE_CANCER_FLAG as ACTIVE_CANCER_FLAG,
-    CTE2.OVRLPPNG_CANCER_FLAG as OVERLAPPING_CANCER_FLAG,
-    CTE2.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
-    'EPIC' as DATA_SOURCE_NAME,
-    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+CTE2.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
+CAST(CTE2.EVENT_CATEGORY AS VARCHAR) as EVENT_CATEGORY,
+CAST(CTE2.event_desc_ord_final AS VARCHAR) as EVENT_DESCRIPTION,
+CTE2.ORDER_PLACED_DTTM as EVENT_START_DATE_TIME,
+CTE2.FINALIZING_DTTM as EVENT_END_DATETIME,
+CTE2.EVENT_DURATION_ORDER_FINAL as EVENT_DURATION_MINUTES,
+CAST(CTE2.MRN AS VARCHAR) as MRN,
+CTE2.PAT_KEY as PATIENT_ID,
+CAST(CTE2.EVENT_IDENTIFIER AS VARCHAR) as EVENT_IDENTIFIER,
+CAST(CTE2.EVENT_IDENTIFIER_DESC AS VARCHAR) as EVENT_IDENTIFIER_DESCRIPTION,
+CAST(CTE2.CANCER_INTRDSCPLNRY_TEAM_DESC AS VARCHAR) as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
+CAST(CTE2.CATEGORY AS VARCHAR) as EVENT_SUB_CATEGORY,
+CAST(CTE2.ORDERING_DEPT AS VARCHAR) as EVENT_START_LOCATION,
+CAST(CTE2.PERFORMING_LAB AS VARCHAR) as EVENT_END_LOCATION,
+CAST(CTE2.SOURCE_TEST_REQUEST AS VARCHAR) as EVENT_PATIENT_CLASS,
+CAST(CTE2.PATH_ORDER_AUTH_PROV_KEY AS VARCHAR) as EVENT_PROVIDER_ID,
+CAST(CTE2.PATH_ORDER_PAYOR_KEY AS VARCHAR) as EVENT_PAYOR_ID,
+CTE2.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
+CAST(CTE2.CANCER_OCCRRNC_TYPE_DESC AS VARCHAR) as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
+CAST(CTE2.ACTIVE_CANCER_FLAG AS VARCHAR) as ACTIVE_CANCER_FLAG,
+CAST(CTE2.OVRLPPNG_CANCER_FLAG AS VARCHAR) as OVERLAPPING_CANCER_FLAG,
+    CTE2.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
 from CTE2
 
 union all
 
 select
-    COALESCE(
-        (select max(CANCER_TIMELINE_EVENTS_ID) from {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_TIMELINE_EVENT')}}), 0
-    ) + row_number() over (order by CTE2.PAT_CANCER_COHORT_ID_SK) as CANCER_TIMELINE_EVENTS_ID,
-    CTE2.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
-    CTE2.EVENT_CATEGORY as EVENT_CATEGORY,
-    CTE2.event_desc_coll_final as EVENT_DESCRIPTION,
-    CTE2.CC_COLLECTION_DATE as EVENT_START_DATE_TIME,
-    CTE2.FINALIZING_DTTM as EVENT_END_DATETIME,
-    CTE2.EVENT_DURATION_COLL_FINAL as EVENT_DURATION_MINUTES,
-    CTE2.MRN as MRN,
-    CTE2.PAT_KEY as PATIENT_ID,
-    CTE2.EVENT_IDENTIFIER as EVENT_IDENTIFIER,
-    CTE2.EVENT_IDENTIFIER_DESC as EVENT_IDENTIFIER_DESCRIPTION,
-    CTE2.CANCER_INTRDSCPLNRY_TEAM_DESC as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
-    CTE2.CATEGORY as EVENT_SUB_CATEGORY,
-    CTE2.ORDERING_DEPT as EVENT_START_LOCATION,
-    CTE2.PERFORMING_LAB as EVENT_END_LOCATION,
-    CTE2.SOURCE_TEST_REQUEST as EVENT_PATIENT_CLASS,
-    CTE2.PATH_ORDER_AUTH_PROV_KEY as EVENT_PROVIDER_ID,
-    CTE2.PATH_ORDER_PAYOR_KEY as EVENT_PAYOR_ID,
-    CTE2.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
-    CTE2.CANCER_OCCRRNC_TYPE_DESC as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
-    CTE2.ACTIVE_CANCER_FLAG as ACTIVE_CANCER_FLAG,
-    CTE2.OVRLPPNG_CANCER_FLAG as OVERLAPPING_CANCER_FLAG,
-    CTE2.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
-    'EPIC' as DATA_SOURCE_NAME,
-    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+CTE2.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
+CAST(CTE2.EVENT_CATEGORY AS VARCHAR) as EVENT_CATEGORY,
+CAST(CTE2.event_desc_coll_final AS VARCHAR) as EVENT_DESCRIPTION,
+CTE2.CC_COLLECTION_DATE as EVENT_START_DATE_TIME,
+CTE2.FINALIZING_DTTM as EVENT_END_DATETIME,
+CTE2.EVENT_DURATION_COLL_FINAL as EVENT_DURATION_MINUTES,
+CAST(CTE2.MRN AS VARCHAR) as MRN,
+CTE2.PAT_KEY as PATIENT_ID,
+CAST(CTE2.EVENT_IDENTIFIER AS VARCHAR) as EVENT_IDENTIFIER,
+CAST(CTE2.EVENT_IDENTIFIER_DESC AS VARCHAR) as EVENT_IDENTIFIER_DESCRIPTION,
+CAST(CTE2.CANCER_INTRDSCPLNRY_TEAM_DESC AS VARCHAR) as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
+CAST(CTE2.CATEGORY AS VARCHAR) as EVENT_SUB_CATEGORY,
+CAST(CTE2.ORDERING_DEPT AS VARCHAR) as EVENT_START_LOCATION,
+CAST(CTE2.PERFORMING_LAB AS VARCHAR) as EVENT_END_LOCATION,
+CAST(CTE2.SOURCE_TEST_REQUEST AS VARCHAR) as EVENT_PATIENT_CLASS,
+CAST(CTE2.PATH_ORDER_AUTH_PROV_KEY AS VARCHAR) as EVENT_PROVIDER_ID,
+CAST(CTE2.PATH_ORDER_PAYOR_KEY AS VARCHAR) as EVENT_PAYOR_ID,
+CTE2.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
+CAST(CTE2.CANCER_OCCRRNC_TYPE_DESC AS VARCHAR) as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
+CAST(CTE2.ACTIVE_CANCER_FLAG AS VARCHAR) as ACTIVE_CANCER_FLAG,
+CAST(CTE2.OVRLPPNG_CANCER_FLAG AS VARCHAR) as OVERLAPPING_CANCER_FLAG,
+    CTE2.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
 from CTE2
 
 union all
 
 select
-    COALESCE(
-        (select max(CANCER_TIMELINE_EVENTS_ID) from {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_TIMELINE_EVENT')}}), 0
-    ) + row_number() over (order by CTE2.PAT_CANCER_COHORT_ID_SK) as CANCER_TIMELINE_EVENTS_ID,
-    CTE2.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
-    CTE2.EVENT_CATEGORY as EVENT_CATEGORY,
-    CTE2.event_desc_exam_end_final as EVENT_DESCRIPTION,
-    CTE2.EXAM_END_DTTM as EVENT_START_DATE_TIME,
-    CTE2.FINALIZING_DTTM as EVENT_END_DATETIME,
-    CTE2.EVENT_DURATION_EXAM_END_FINAL as EVENT_DURATION_MINUTES,
-    CTE2.MRN as MRN,
-    CTE2.PAT_KEY as PATIENT_ID,
-    CTE2.EVENT_IDENTIFIER as EVENT_IDENTIFIER,
-    CTE2.EVENT_IDENTIFIER_DESC as EVENT_IDENTIFIER_DESCRIPTION,
-    CTE2.CANCER_INTRDSCPLNRY_TEAM_DESC as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
-    CTE2.CATEGORY as EVENT_SUB_CATEGORY,
-    CTE2.ORDERING_DEPT as EVENT_START_LOCATION,
-    CTE2.PERFORMING_LAB as EVENT_END_LOCATION,
-    CTE2.SOURCE_TEST_REQUEST as EVENT_PATIENT_CLASS,
-    CTE2.PATH_ORDER_AUTH_PROV_KEY as EVENT_PROVIDER_ID,
-    CTE2.PATH_ORDER_PAYOR_KEY as EVENT_PAYOR_ID,
-    CTE2.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
-    CTE2.CANCER_OCCRRNC_TYPE_DESC as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
-    CTE2.ACTIVE_CANCER_FLAG as ACTIVE_CANCER_FLAG,
-    CTE2.OVRLPPNG_CANCER_FLAG as OVERLAPPING_CANCER_FLAG,
-    CTE2.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
-    'EPIC' as DATA_SOURCE_NAME,
-    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+CTE2.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
+CAST(CTE2.EVENT_CATEGORY AS VARCHAR) as EVENT_CATEGORY,
+CAST(CTE2.event_desc_exam_end_final AS VARCHAR) as EVENT_DESCRIPTION,
+CTE2.EXAM_END_DTTM as EVENT_START_DATE_TIME,
+CTE2.FINALIZING_DTTM as EVENT_END_DATETIME,
+CTE2.EVENT_DURATION_EXAM_END_FINAL as EVENT_DURATION_MINUTES,
+CAST(CTE2.MRN AS VARCHAR) as MRN,
+CTE2.PAT_KEY as PATIENT_ID,
+CAST(CTE2.EVENT_IDENTIFIER AS VARCHAR) as EVENT_IDENTIFIER,
+CAST(CTE2.EVENT_IDENTIFIER_DESC AS VARCHAR) as EVENT_IDENTIFIER_DESCRIPTION,
+CAST(CTE2.CANCER_INTRDSCPLNRY_TEAM_DESC AS VARCHAR) as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
+CAST(CTE2.CATEGORY AS VARCHAR) as EVENT_SUB_CATEGORY,
+CAST(CTE2.ORDERING_DEPT AS VARCHAR) as EVENT_START_LOCATION,
+CAST(CTE2.PERFORMING_LAB AS VARCHAR) as EVENT_END_LOCATION,
+CAST(CTE2.SOURCE_TEST_REQUEST AS VARCHAR) as EVENT_PATIENT_CLASS,
+CAST(CTE2.PATH_ORDER_AUTH_PROV_KEY AS VARCHAR) as EVENT_PROVIDER_ID,
+CAST(CTE2.PATH_ORDER_PAYOR_KEY AS VARCHAR) as EVENT_PAYOR_ID,
+CTE2.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
+CAST(CTE2.CANCER_OCCRRNC_TYPE_DESC AS VARCHAR) as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
+CAST(CTE2.ACTIVE_CANCER_FLAG AS VARCHAR) as ACTIVE_CANCER_FLAG,
+CAST(CTE2.OVRLPPNG_CANCER_FLAG AS VARCHAR) as OVERLAPPING_CANCER_FLAG,
+    CTE2.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
 from CTE2
 
 union all
 
 select
-    COALESCE(
-        (select max(CANCER_TIMELINE_EVENTS_ID) from {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_TIMELINE_EVENT')}}), 0
-    ) + row_number() over (order by CTE3.PAT_CANCER_COHORT_ID_SK) as CANCER_TIMELINE_EVENTS_ID,
-    CTE3.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
-    CTE3.EVENT_CATEGORY as EVENT_CATEGORY,
-    CTE3.EVENT_DESC as EVENT_DESCRIPTION,
-    CTE3.ORDER_DATETIME as EVENT_START_DATE_TIME,
-    CTE3.FIRST_VERIFIED_DATE as EVENT_END_DATETIME,
-    CTE3.EVENT_DURATION as EVENT_DURATION_MINUTES,
-    CTE3.MRN as MRN,
-    CTE3.PAT_KEY as PATIENT_ID,
-    CTE3.CASE_NAME as EVENT_IDENTIFIER,
-    'CASE NAME' as EVENT_IDENTIFIER_DESCRIPTION,
-    CTE3.CANCER_INTRDSCPLNRY_TEAM_DESC as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
-    CTE3.CASE_TYPE as EVENT_SUB_CATEGORY,
-    CTE3.ORDERING_DEPT as EVENT_START_LOCATION,
-    CTE3.PERFORMING_LAB as EVENT_END_LOCATION,
-    CTE3.SOURCE_TEST_REQUEST as EVENT_PATIENT_CLASS,
-    CTE3.PROVIDERID as EVENT_PROVIDER_ID,
-    CTE3.PAYORID as EVENT_PAYOR_ID,
-    CTE3.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
-    CTE3.CANCER_OCCRRNC_TYPE_DESC as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
-    CTE3.ACTIVE_CANCER_FLAG as ACTIVE_CANCER_FLAG,
-    CTE3.OVRLPPNG_CANCER_FLAG as OVERLAPPING_CANCER_FLAG,
-    CTE3.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
-    'EPIC' as DATA_SOURCE_NAME,
-    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+CTE3.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
+CAST(CTE3.EVENT_CATEGORY AS VARCHAR) as EVENT_CATEGORY,
+CAST(CTE3.EVENT_DESC AS VARCHAR) as EVENT_DESCRIPTION,
+CTE3.ORDER_DATETIME as EVENT_START_DATE_TIME,
+CTE3.FIRST_VERIFIED_DATE as EVENT_END_DATETIME,
+CTE3.EVENT_DURATION as EVENT_DURATION_MINUTES,
+CAST(CTE3.MRN AS VARCHAR) as MRN,
+CTE3.PAT_KEY as PATIENT_ID,
+CAST(CTE3.CASE_NAME AS VARCHAR) as EVENT_IDENTIFIER,
+'CASE NAME' as EVENT_IDENTIFIER_DESCRIPTION,
+CAST(CTE3.CANCER_INTRDSCPLNRY_TEAM_DESC AS VARCHAR) as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
+CAST(CTE3.CASE_TYPE AS VARCHAR) as EVENT_SUB_CATEGORY,
+CAST(CTE3.ORDERING_DEPT AS VARCHAR) as EVENT_START_LOCATION,
+CAST(CTE3.PERFORMING_LAB AS VARCHAR) as EVENT_END_LOCATION,
+CAST(CTE3.SOURCE_TEST_REQUEST AS VARCHAR) as EVENT_PATIENT_CLASS,
+CAST(CTE3.PROVIDERID AS VARCHAR) as EVENT_PROVIDER_ID,
+CAST(CTE3.PAYORID AS VARCHAR) as EVENT_PAYOR_ID,
+CTE3.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
+CAST(CTE3.CANCER_OCCRRNC_TYPE_DESC AS VARCHAR) as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
+CAST(CTE3.ACTIVE_CANCER_FLAG AS VARCHAR) as ACTIVE_CANCER_FLAG,
+CAST(CTE3.OVRLPPNG_CANCER_FLAG AS VARCHAR) as OVERLAPPING_CANCER_FLAG,
+    CTE3.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
 from CTE3
 
 union all
 
 select
-    COALESCE(
-        (select max(CANCER_TIMELINE_EVENTS_ID) from {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_TIMELINE_EVENT')}}), 0
-    ) + row_number() over (order by CTE4.PAT_CANCER_COHORT_ID_SK) as CANCER_TIMELINE_EVENTS_ID,
-    CTE4.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
-    CTE4.EVENT_CATEGORY as EVENT_CATEGORY,
-    CTE4.EVENT_DESC as EVENT_DESCRIPTION,
-    CTE4.CT_CONTACT_DATE as EVENT_START_DATE_TIME,
-    CTE4.CONTACT_DATE as EVENT_END_DATETIME,
-    CTE4.EVENT_DURATION as EVENT_DURATION_MINUTES,
-    CTE4.MRN as MRN,
-    CTE4.PAT_KEY as PATIENT_ID,
-    CTE4.EVENT_IDENTIFIER as EVENT_IDENTIFIER,
-    CTE4.EVENT_IDENTIFIER_DESC as EVENT_IDENTIFIER_DESCRIPTION,
-    CTE4.CANCER_INTRDSCPLNRY_TEAM_DESC as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
-    CTE4.CT_VISIT_TYPE as EVENT_SUB_CATEGORY,
-    CTE4.ORDERING_DEPT as EVENT_START_LOCATION,
-    CTE4.PERFORMING_LAB as EVENT_END_LOCATION,
-    CTE4.SOURCE_TEST_REQUEST as EVENT_PATIENT_CLASS,
-    CTE4.PATH_ORDER_AUTH_PROV_KEY as EVENT_PROVIDER_ID,
-    CTE4.PATH_ORDER_PAYOR_KEY as EVENT_PAYOR_ID,
-    CTE4.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
-    CTE4.CANCER_OCCRRNC_TYPE_DESC as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
-    CTE4.ACTIVE_CANCER_FLAG as ACTIVE_CANCER_FLAG,
-    CTE4.OVRLPPNG_CANCER_FLAG as OVERLAPPING_CANCER_FLAG,
-    CTE4.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
-    'EPIC' as DATA_SOURCE_NAME,
-    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+CTE4.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
+CAST(CTE4.EVENT_CATEGORY AS VARCHAR) as EVENT_CATEGORY,
+CAST(CTE4.EVENT_DESC AS VARCHAR) as EVENT_DESCRIPTION,
+CTE4.CT_CONTACT_DATE as EVENT_START_DATE_TIME,
+CTE4.CONTACT_DATE as EVENT_END_DATETIME,
+CTE4.EVENT_DURATION as EVENT_DURATION_MINUTES,
+CAST(CTE4.MRN AS VARCHAR) as MRN,
+CTE4.PAT_KEY as PATIENT_ID,
+CAST(CTE4.EVENT_IDENTIFIER AS VARCHAR) as EVENT_IDENTIFIER,
+CAST(CTE4.EVENT_IDENTIFIER_DESC AS VARCHAR) as EVENT_IDENTIFIER_DESCRIPTION,
+CAST(CTE4.CANCER_INTRDSCPLNRY_TEAM_DESC AS VARCHAR) as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
+CAST(CTE4.CT_VISIT_TYPE AS VARCHAR) as EVENT_SUB_CATEGORY,
+CAST(CTE4.ORDERING_DEPT AS VARCHAR) as EVENT_START_LOCATION,
+CAST(CTE4.PERFORMING_LAB AS VARCHAR) as EVENT_END_LOCATION,
+CAST(CTE4.SOURCE_TEST_REQUEST AS VARCHAR) as EVENT_PATIENT_CLASS,
+CAST(CTE4.PATH_ORDER_AUTH_PROV_KEY AS VARCHAR) as EVENT_PROVIDER_ID,
+CAST(CTE4.PATH_ORDER_PAYOR_KEY AS VARCHAR) as EVENT_PAYOR_ID,
+CTE4.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
+CAST(CTE4.CANCER_OCCRRNC_TYPE_DESC AS VARCHAR) as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
+CAST(CTE4.ACTIVE_CANCER_FLAG AS VARCHAR) as ACTIVE_CANCER_FLAG,
+CAST(CTE4.OVRLPPNG_CANCER_FLAG AS VARCHAR) as OVERLAPPING_CANCER_FLAG,
+    CTE4.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
 from CTE4
 
 union all
 
 select
-    COALESCE(
-        (select max(CANCER_TIMELINE_EVENTS_ID) from {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_TIMELINE_EVENT')}}), 0
-    ) + row_number() over (order by CTE5.PAT_CANCER_COHORT_ID_SK) as CANCER_TIMELINE_EVENTS_ID,
-    CTE5.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
-    CTE5.EVENT_CATEGORY as EVENT_CATEGORY,
-    CTE5.EVENT_DESC as EVENT_DESCRIPTION,
-    CTE5.EVENT_START_DATE_TIME as EVENT_START_DATE_TIME,
-    CTE5.EVENT_END_DATE_TIME as EVENT_END_DATETIME,
-    CTE5.EVENT_DURATION as EVENT_DURATION_MINUTES,
-    CTE5.MRN as MRN,
-    CTE5.PATIENT_KEY as PATIENT_ID,
-    NULL as EVENT_IDENTIFIER,
-    NULL as EVENT_IDENTIFIER_DESCRIPTION,
-    NULL as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
-    NULL as EVENT_SUB_CATEGORY,
-    NULL as EVENT_START_LOCATION,
-    NULL as EVENT_END_LOCATION,
-    NULL as EVENT_PATIENT_CLASS,
-    NULL as EVENT_PROVIDER_ID,
-    NULL as EVENT_PAYOR_ID,
-    NULL as FIRST_FINAL_VERIFIED_DATE,
-    NULL as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
-    NULL as ACTIVE_CANCER_FLAG,
-    NULL as OVERLAPPING_CANCER_FLAG,
-    CTE5.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
-    'EPIC' as DATA_SOURCE_NAME,
-    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+CTE5.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
+CAST(CTE5.EVENT_CATEGORY AS VARCHAR) as EVENT_CATEGORY,
+CAST(CTE5.EVENT_DESC AS VARCHAR) as EVENT_DESCRIPTION,
+CTE5.EVENT_START_DATE_TIME as EVENT_START_DATE_TIME,
+CTE5.EVENT_END_DATE_TIME as EVENT_END_DATETIME,
+CTE5.EVENT_DURATION as EVENT_DURATION_MINUTES,
+CAST(CTE5.MRN AS VARCHAR) as MRN,
+CTE5.PATIENT_KEY as PATIENT_ID,
+NULL as EVENT_IDENTIFIER,
+NULL as EVENT_IDENTIFIER_DESCRIPTION,
+NULL as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
+NULL as EVENT_SUB_CATEGORY,
+NULL as EVENT_START_LOCATION,
+NULL as EVENT_END_LOCATION,
+NULL as EVENT_PATIENT_CLASS,
+NULL as EVENT_PROVIDER_ID,
+NULL as EVENT_PAYOR_ID,
+NULL as FIRST_FINAL_VERIFIED_DATE,
+NULL as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
+NULL as ACTIVE_CANCER_FLAG,
+NULL as OVERLAPPING_CANCER_FLAG,
+    CTE5.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
 from CTE5
 
 union all
 
 select
-    COALESCE(
-        (select max(CANCER_TIMELINE_EVENTS_ID) from {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_TIMELINE_EVENT')}}), 0
-    ) + row_number() over (order by CTE6.PAT_CANCER_COHORT_ID_SK) as CANCER_TIMELINE_EVENTS_ID,
-    CTE6.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
-    CTE6.EVENT_CATEGORY as EVENT_CATEGORY,
-    CTE6.EVENT_DESC as EVENT_DESCRIPTION,
-    CTE6.TAKEN_TIME as EVENT_START_DATE_TIME,
-    CTE6.TRIAGED as EVENT_END_DATETIME,
-    CTE6.EVENT_DURATION as EVENT_DURATION_MINUTES,
-    CTE6.MRN as MRN,
-    CTE6.PAT_KEY as PATIENT_ID,
-    CTE6.EVENT_IDENTIFIER as EVENT_IDENTIFIER,
-    CTE6.EVENT_IDENTIFIER_DESC as EVENT_IDENTIFIER_DESCRIPTION,
-    CTE6.CANCER_INTRDSCPLNRY_TEAM_DESC as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
-    CTE6.TREATMENT_TYPE as EVENT_SUB_CATEGORY,
-    CTE6.ORDERING_DEPT as EVENT_START_LOCATION,
-    CTE6.PERFORMING_LAB as EVENT_END_LOCATION,
-    CTE6.SOURCE_TEST_REQUEST as EVENT_PATIENT_CLASS,
-    CTE6.PATH_ORDER_AUTH_PROV_KEY as EVENT_PROVIDER_ID,
-    CTE6.PATH_ORDER_PAYOR_KEY as EVENT_PAYOR_ID,
-    CTE6.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
-    CTE6.CANCER_OCCRRNC_TYPE_DESC as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
-    CTE6.ACTIVE_CANCER_FLAG as ACTIVE_CANCER_FLAG,
-    CTE6.OVRLPPNG_CANCER_FLAG as OVERLAPPING_CANCER_FLAG,
-    CTE6.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
-    'EPIC' as DATA_SOURCE_NAME,
-    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+CTE6.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
+CAST(CTE6.EVENT_CATEGORY AS VARCHAR) as EVENT_CATEGORY,
+CAST(CTE6.EVENT_DESC AS VARCHAR) as EVENT_DESCRIPTION,
+CTE6.TAKEN_TIME as EVENT_START_DATE_TIME,
+CTE6.TRIAGED as EVENT_END_DATETIME,
+CTE6.EVENT_DURATION as EVENT_DURATION_MINUTES,
+CAST(CTE6.MRN AS VARCHAR) as MRN,
+CTE6.PAT_KEY as PATIENT_ID,
+CAST(CTE6.EVENT_IDENTIFIER AS VARCHAR) as EVENT_IDENTIFIER,
+CAST(CTE6.EVENT_IDENTIFIER_DESC AS VARCHAR) as EVENT_IDENTIFIER_DESCRIPTION,
+CAST(CTE6.CANCER_INTRDSCPLNRY_TEAM_DESC AS VARCHAR) as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
+CAST(CTE6.TREATMENT_TYPE AS VARCHAR) as EVENT_SUB_CATEGORY,
+CAST(CTE6.ORDERING_DEPT AS VARCHAR) as EVENT_START_LOCATION,
+CAST(CTE6.PERFORMING_LAB AS VARCHAR) as EVENT_END_LOCATION,
+CAST(CTE6.SOURCE_TEST_REQUEST AS VARCHAR) as EVENT_PATIENT_CLASS,
+CAST(CTE6.PATH_ORDER_AUTH_PROV_KEY AS VARCHAR) as EVENT_PROVIDER_ID,
+CAST(CTE6.PATH_ORDER_PAYOR_KEY AS VARCHAR) as EVENT_PAYOR_ID,
+CTE6.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
+CAST(CTE6.CANCER_OCCRRNC_TYPE_DESC AS VARCHAR) as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
+CAST(CTE6.ACTIVE_CANCER_FLAG AS VARCHAR) as ACTIVE_CANCER_FLAG,
+CAST(CTE6.OVRLPPNG_CANCER_FLAG AS VARCHAR) as OVERLAPPING_CANCER_FLAG,
+    CTE6.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
 from CTE6
 
 union all
 
 select
-    COALESCE(
-        (select max(CANCER_TIMELINE_EVENTS_ID) from {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_TIMELINE_EVENT')}}), 0
-    ) + row_number() over (order by CTE7.PAT_CANCER_COHORT_ID_SK) as CANCER_TIMELINE_EVENTS_ID,
-    CTE7.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
-    CTE7.EVENT_CATEGORY as EVENT_CATEGORY,
-    CTE7.EVENT_DESC as EVENT_DESCRIPTION,
-    CTE7.CONTACT_DATE as EVENT_START_DATE_TIME,
-    CTE7.TRIAGED as EVENT_END_DATETIME,
-    CTE7.EVENT_DURATION as EVENT_DURATION_MINUTES,
-    CTE7.MRN as MRN,
-    CTE7.PAT_KEY as PATIENT_ID,
-    CTE7.EVENT_IDENTIFIER as EVENT_IDENTIFIER,
-    CTE7.EVENT_IDENTIFIER_DESC as EVENT_IDENTIFIER_DESCRIPTION,
-    CTE7.CANCER_INTRDSCPLNRY_TEAM_DESC as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
-    CTE7.VISIT_TYPE as EVENT_SUB_CATEGORY,
-    CTE7.ORDERING_DEPT as EVENT_START_LOCATION,
-    CTE7.PERFORMING_LAB as EVENT_END_LOCATION,
-    CTE7.SOURCE_TEST_REQUEST as EVENT_PATIENT_CLASS,
-    CTE7.PROV_ID as EVENT_PROVIDER_ID,
-    CTE7.PAYOR_ID as EVENT_PAYOR_ID,
-    CTE7.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
-    CTE7.CANCER_OCCRRNC_TYPE_DESC as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
-    CTE7.ACTIVE_CANCER_FLAG as ACTIVE_CANCER_FLAG,
-    CTE7.OVRLPPNG_CANCER_FLAG as OVERLAPPING_CANCER_FLAG,
-    CTE7.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
-    'EPIC' as DATA_SOURCE_NAME,
-    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+CTE7.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
+CAST(CTE7.EVENT_CATEGORY AS VARCHAR) as EVENT_CATEGORY,
+CAST(CTE7.EVENT_DESC AS VARCHAR) as EVENT_DESCRIPTION,
+CTE7.CONTACT_DATE as EVENT_START_DATE_TIME,
+CTE7.TRIAGED as EVENT_END_DATETIME,
+CTE7.EVENT_DURATION as EVENT_DURATION_MINUTES,
+CAST(CTE7.MRN AS VARCHAR) as MRN,
+CTE7.PAT_KEY as PATIENT_ID,
+CAST(CTE7.EVENT_IDENTIFIER AS VARCHAR) as EVENT_IDENTIFIER,
+CAST(CTE7.EVENT_IDENTIFIER_DESC AS VARCHAR) as EVENT_IDENTIFIER_DESCRIPTION,
+CAST(CTE7.CANCER_INTRDSCPLNRY_TEAM_DESC AS VARCHAR) as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
+CAST(CTE7.VISIT_TYPE AS VARCHAR) as EVENT_SUB_CATEGORY,
+CAST(CTE7.ORDERING_DEPT AS VARCHAR) as EVENT_START_LOCATION,
+CAST(CTE7.PERFORMING_LAB AS VARCHAR) as EVENT_END_LOCATION,
+CAST(CTE7.SOURCE_TEST_REQUEST AS VARCHAR) as EVENT_PATIENT_CLASS,
+CAST(CTE7.PROV_ID AS VARCHAR) as EVENT_PROVIDER_ID,
+CAST(CTE7.PAYOR_ID AS VARCHAR) as EVENT_PAYOR_ID,
+CTE7.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
+CAST(CTE7.CANCER_OCCRRNC_TYPE_DESC AS VARCHAR) as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
+CAST(CTE7.ACTIVE_CANCER_FLAG AS VARCHAR) as ACTIVE_CANCER_FLAG,
+CAST(CTE7.OVRLPPNG_CANCER_FLAG AS VARCHAR) as OVERLAPPING_CANCER_FLAG,
+    CTE7.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
 from CTE7
 
 union all
 
 select
-    COALESCE(
-        (select max(CANCER_TIMELINE_EVENTS_ID) from {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_TIMELINE_EVENT')}}), 0
-    ) + row_number() over (order by CTE8.PAT_CANCER_COHORT_ID_SK) as CANCER_TIMELINE_EVENTS_ID,
-    CTE8.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
-    CTE8.EVENT_CATEGORY as EVENT_CATEGORY,
-    CTE8.EVENT_DESC as EVENT_DESCRIPTION,
-    CTE8.TAKEN_TIME as EVENT_START_DATE_TIME,
-    CTE8.TRIAGED as EVENT_END_DATETIME,
-    CTE8.EVENT_DURATION as EVENT_DURATION_MINUTES,
-    CTE8.MRN as MRN,
-    CTE8.PAT_KEY as PATIENT_ID,
-    CTE8.EVENT_IDENTIFIER as EVENT_IDENTIFIER,
-    CTE8.EVENT_IDENTIFIER_DESC as EVENT_IDENTIFIER_DESCRIPTION,
-    CTE8.CANCER_INTRDSCPLNRY_TEAM_DESC as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
-    CTE8.TREATMENT_TYPE as EVENT_SUB_CATEGORY,
-    CTE8.ORDERING_DEPT as EVENT_START_LOCATION,
-    CTE8.PERFORMING_LAB as EVENT_END_LOCATION,
-    CTE8.SOURCE_TEST_REQUEST as EVENT_PATIENT_CLASS,
-    CTE8.PATH_ORDER_AUTH_PROV_KEY as EVENT_PROVIDER_ID,
-    CTE8.PATH_ORDER_PAYOR_KEY as EVENT_PAYOR_ID,
-    CTE8.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
-    CTE8.CANCER_OCCRRNC_TYPE_DESC as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
-    CTE8.ACTIVE_CANCER_FLAG as ACTIVE_CANCER_FLAG,
-    CTE8.OVRLPPNG_CANCER_FLAG as OVERLAPPING_CANCER_FLAG,
-    CTE8.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
-    'EPIC' as DATA_SOURCE_NAME,
-    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
+CTE8.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
+CAST(CTE8.EVENT_CATEGORY AS VARCHAR) as EVENT_CATEGORY,
+CAST(CTE8.EVENT_DESC AS VARCHAR) as EVENT_DESCRIPTION,
+CTE8.TAKEN_TIME as EVENT_START_DATE_TIME,
+CTE8.TRIAGED as EVENT_END_DATETIME,
+CTE8.EVENT_DURATION as EVENT_DURATION_MINUTES,
+CAST(CTE8.MRN AS VARCHAR) as MRN,
+CTE8.PAT_KEY as PATIENT_ID,
+CAST(CTE8.EVENT_IDENTIFIER AS VARCHAR) as EVENT_IDENTIFIER,
+CAST(CTE8.EVENT_IDENTIFIER_DESC AS VARCHAR) as EVENT_IDENTIFIER_DESCRIPTION,
+CAST(CTE8.CANCER_INTRDSCPLNRY_TEAM_DESC AS VARCHAR) as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
+CAST(CTE8.TREATMENT_TYPE AS VARCHAR) as EVENT_SUB_CATEGORY,
+CAST(CTE8.ORDERING_DEPT AS VARCHAR) as EVENT_START_LOCATION,
+CAST(CTE8.PERFORMING_LAB AS VARCHAR) as EVENT_END_LOCATION,
+CAST(CTE8.SOURCE_TEST_REQUEST AS VARCHAR) as EVENT_PATIENT_CLASS,
+CAST(CTE8.PATH_ORDER_AUTH_PROV_KEY AS VARCHAR) as EVENT_PROVIDER_ID,
+CAST(CTE8.PATH_ORDER_PAYOR_KEY AS VARCHAR) as EVENT_PAYOR_ID,
+CTE8.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
+CAST(CTE8.CANCER_OCCRRNC_TYPE_DESC AS VARCHAR) as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
+CAST(CTE8.ACTIVE_CANCER_FLAG AS VARCHAR) as ACTIVE_CANCER_FLAG,
+CAST(CTE8.OVRLPPNG_CANCER_FLAG AS VARCHAR) as OVERLAPPING_CANCER_FLAG,
+    CTE8.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
 from CTE8
 
 union all
 
 select
-    COALESCE(
-        (select max(CANCER_TIMELINE_EVENTS_ID) from {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_TIMELINE_EVENT')}}), 0
-    ) + row_number() over (order by CTE9.PAT_CANCER_COHORT_ID_SK) as CANCER_TIMELINE_EVENTS_ID,
-    CTE9.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
-    CTE9.EVENT_CATEGORY as EVENT_CATEGORY,
-    CTE9.EVENT_DESC as EVENT_DESCRIPTION,
-    CTE9.CASE_REQUEST_ORDER_DATETIME as EVENT_START_DATE_TIME,
-    CTE9.PROCEDURE_FINISHED_DTTM as EVENT_END_DATETIME,
-    CTE9.EVENT_DURATION as EVENT_DURATION_MINUTES,
-    CTE9.MRN as MRN,
-    CTE9.PAT_KEY as PATIENT_ID,
-    CTE9.EVENT_IDENTIFIER as EVENT_IDENTIFIER,
-    CTE9.EVENT_IDENTIFIER_DESC as EVENT_IDENTIFIER_DESCRIPTION,
-    CTE9.CANCER_INTRDSCPLNRY_TEAM_DESC as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
-    CTE9.TREATMENT_TYPE as EVENT_SUB_CATEGORY,
-    CTE9.ORDERING_DEPT as EVENT_START_LOCATION,
-    CTE9.PERFORMING_LAB as EVENT_END_LOCATION,
-    CTE9.SOURCE_TEST_REQUEST as EVENT_PATIENT_CLASS,
-    CTE9.PATH_ORDER_AUTH_PROV_KEY as EVENT_PROVIDER_ID,
-    CTE9.PATH_ORDER_PAYOR_KEY as EVENT_PAYOR_ID,
-    CTE9.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
-    CTE9.CANCER_OCCRRNC_TYPE_DESC as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
-    CTE9.ACTIVE_CANCER_FLAG as ACTIVE_CANCER_FLAG,
-    CTE9.OVRLPPNG_CANCER_FLAG as OVERLAPPING_CANCER_FLAG,
-    CTE9.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
-    'EPIC' as DATA_SOURCE_NAME,
-    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
-from CTE9
+union_filter.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
+CAST(union_filter.EVENT_CATEGORY AS VARCHAR) as EVENT_CATEGORY,
+CAST(union_filter.EVENT_DESC AS VARCHAR) as EVENT_DESCRIPTION,
+union_filter.CASE_REQUEST_ORDER_DATETIME as EVENT_START_DATE_TIME,
+union_filter.PROCEDURE_FINISHED_DTTM as EVENT_END_DATETIME,
+union_filter.EVENT_DURATION as EVENT_DURATION_MINUTES,
+CAST(union_filter.MRN AS VARCHAR) as MRN,
+union_filter.PAT_KEY as PATIENT_ID,
+CAST(union_filter.EVENT_IDENTIFIER AS VARCHAR) as EVENT_IDENTIFIER,
+CAST(union_filter.EVENT_IDENTIFIER_DESC AS VARCHAR) as EVENT_IDENTIFIER_DESCRIPTION,
+CAST(union_filter.CANCER_INTRDSCPLNRY_TEAM_DESC AS VARCHAR) as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
+CAST(union_filter.TREATMENT_TYPE AS VARCHAR) as EVENT_SUB_CATEGORY,
+CAST(union_filter.ORDERING_DEPT AS VARCHAR) as EVENT_START_LOCATION,
+CAST(union_filter.PERFORMING_LAB AS VARCHAR) as EVENT_END_LOCATION,
+CAST(union_filter.SOURCE_TEST_REQUEST AS VARCHAR) as EVENT_PATIENT_CLASS,
+CAST(union_filter.PATH_ORDER_AUTH_PROV_KEY AS VARCHAR) as EVENT_PROVIDER_ID,
+CAST(union_filter.PATH_ORDER_PAYOR_KEY AS VARCHAR) as EVENT_PAYOR_ID,
+union_filter.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
+CAST(union_filter.CANCER_OCCRRNC_TYPE_DESC AS VARCHAR) as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
+CAST(union_filter.ACTIVE_CANCER_FLAG AS VARCHAR) as ACTIVE_CANCER_FLAG,
+CAST(union_filter.OVRLPPNG_CANCER_FLAG AS VARCHAR) as OVERLAPPING_CANCER_FLAG,
+    union_filter.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
+from union_filter where seq=1
 
 union all
 
 select
-    COALESCE(
+CTE10.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
+CAST(CTE10.EVENT_CATEGORY AS VARCHAR) as EVENT_CATEGORY,
+CAST(CTE10.EVENT_DESC AS VARCHAR) as EVENT_DESCRIPTION,
+CTE10.TREATMENT_SIGNED_DATETIME as EVENT_START_DATE_TIME,
+CTE10.TAKEN_TIME as EVENT_END_DATETIME,
+CTE10.EVENT_DURATION as EVENT_DURATION_MINUTES,
+CAST(CTE10.MRN AS VARCHAR) as MRN,
+CTE10.PAT_KEY as PATIENT_ID,
+CAST(CTE10.EVENT_IDENTIFIER AS VARCHAR) as EVENT_IDENTIFIER,
+CAST(CTE10.EVENT_IDENTIFIER_DESC AS VARCHAR) as EVENT_IDENTIFIER_DESCRIPTION,
+CAST(CTE10.CANCER_INTRDSCPLNRY_TEAM_DESC AS VARCHAR) as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
+CAST(CTE10.TREATMENT_TYPE AS VARCHAR) as EVENT_SUB_CATEGORY,
+CAST(CTE10.ORDERING_DEPT AS VARCHAR) as EVENT_START_LOCATION,
+CAST(CTE10.PERFORMING_LAB AS VARCHAR) as EVENT_END_LOCATION,
+CAST(CTE10.SOURCE_TEST_REQUEST AS VARCHAR) as EVENT_PATIENT_CLASS,
+CAST(CTE10.PATH_ORDER_AUTH_PROV_KEY AS VARCHAR) as EVENT_PROVIDER_ID,
+CAST(CTE10.PATH_ORDER_PAYOR_KEY AS VARCHAR) as EVENT_PAYOR_ID,
+CTE10.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
+CAST(CTE10.CANCER_OCCRRNC_TYPE_DESC AS VARCHAR) as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
+CAST(CTE10.ACTIVE_CANCER_FLAG AS VARCHAR) as ACTIVE_CANCER_FLAG,
+CAST(CTE10.OVRLPPNG_CANCER_FLAG AS VARCHAR) as OVERLAPPING_CANCER_FLAG,
+    CTE10.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
+    
+from CTE10
+)
+
+select *, COALESCE(
         (select max(CANCER_TIMELINE_EVENTS_ID) from {{ source('helix_analytics_de_proj_cdw','FACT_CANCER_TIMELINE_EVENT')}}), 0
-    ) + row_number() over (order by CTE10.PAT_CANCER_COHORT_ID_SK) as CANCER_TIMELINE_EVENTS_ID,
-    CTE10.PAT_CANCER_COHORT_ID_SK as PAT_CANCER_COHORT_ID,
-    CTE10.EVENT_CATEGORY as EVENT_CATEGORY,
-    CTE10.EVENT_DESC as EVENT_DESCRIPTION,
-    CTE10.TREATMENT_SIGNED_DATETIME as EVENT_START_DATE_TIME,
-    CTE10.TAKEN_TIME as EVENT_END_DATETIME,
-    CTE10.EVENT_DURATION as EVENT_DURATION_MINUTES,
-    CTE10.MRN as MRN,
-    CTE10.PAT_KEY as PATIENT_ID,
-    CTE10.EVENT_IDENTIFIER as EVENT_IDENTIFIER,
-    CTE10.EVENT_IDENTIFIER_DESC as EVENT_IDENTIFIER_DESCRIPTION,
-    CTE10.CANCER_INTRDSCPLNRY_TEAM_DESC as CANCER_INTERDISCIPLINARY_TEAM_DESCRIPTION,
-    CTE10.TREATMENT_TYPE as EVENT_SUB_CATEGORY,
-    CTE10.ORDERING_DEPT as EVENT_START_LOCATION,
-    CTE10.PERFORMING_LAB as EVENT_END_LOCATION,
-    CTE10.SOURCE_TEST_REQUEST as EVENT_PATIENT_CLASS,
-    CTE10.PATH_ORDER_AUTH_PROV_KEY as EVENT_PROVIDER_ID,
-    CTE10.PATH_ORDER_PAYOR_KEY as EVENT_PAYOR_ID,
-    CTE10.DAY_ZERO_DATE as FIRST_FINAL_VERIFIED_DATE,
-    CTE10.CANCER_OCCRRNC_TYPE_DESC as CANCER_OCCURRENCE_TYPE_DESCRIPTION,
-    CTE10.ACTIVE_CANCER_FLAG as ACTIVE_CANCER_FLAG,
-    CTE10.OVRLPPNG_CANCER_FLAG as OVERLAPPING_CANCER_FLAG,
-    CTE10.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    ) + row_number() over (order by PAT_CANCER_COHORT_ID) as CANCER_TIMELINE_EVENTS_ID,
     'EPIC' as DATA_SOURCE_NAME,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
-from CTE10
-
+from union_final
     
 {% if is_incremental() %}
     where   {{ get_restartability_code(var('batch_name'),var('job_name')) }}

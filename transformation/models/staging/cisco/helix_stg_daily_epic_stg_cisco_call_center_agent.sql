@@ -9,7 +9,7 @@
 {{ config(
     materialized='incremental',
     alias='STG_CISCO_CALL_CENTER_AGENT',
-    unique_key=['CISCO_FULL_NAME','TEAM'],
+    unique_key=[],
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
         source('helix_analytics_de_proj_raw_cisco','RAW_V_AGENTMAPPING_V2'),
@@ -17,7 +17,7 @@
         var('batch_name'),
         model.original_file_path,
         ''
-    )}}","{{ set_query_tagging() }}"],
+    )}}","{{ set_query_tagging() }}","truncate table {{ this }}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
     "{{update_post_data_load_task_run_stats(
@@ -73,7 +73,10 @@ WHERE (ag.CISCOSKILLTARGETID IS NULL AND t.AGENTSKILLTARGETID IS NOT NULL)
 )
         
 SELECT 
-    (SELECT CASE WHEN MAX(AGENT_ID_SK)=NULL THEN 1 ELSE MAX(AGENT_ID_SK)+1 END AS AGENT_ID_SK FROM {{this}}) AS AGENT_ID_SK,
+    COALESCE(
+           (SELECT MAX(AGENT_ID_SK) 
+           FROM {{ source('helix_analytics_de_proj_stg','STG_CISCO_CALL_CENTER_AGENT')}}), 0
+       ) + ROW_NUMBER() OVER (ORDER BY CTE.CISCOFIRST) AS AGENT_ID_SK,
     CTE.CISCOFIRST AS CISCO_FIRST,
     CTE.CISCOLAST AS CISCO_LAST,
     CTE.CISCOFULLNAME AS CISCO_FULL_NAME,
@@ -87,7 +90,6 @@ SELECT
     CTE.CISCOPERSONID AS CISCO_PERSON_ID,
     CTE.CISCOTEAMNAME AS CISCO_TEAM_NAME,
     'CISCO' AS DATA_SOURCE_NAME,
-    CTE.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
 FROM
@@ -95,8 +97,7 @@ FROM
     
 
 {% if is_incremental() %}
-    WHERE CTE.LAST_MODIFIED_DATE > (select COALESCE(max(STG_CISCO_CALL_CENTER_AGENT.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
-    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+        WHERE   {{ get_restartability_code(var('batch_name'),var('job_name')) }} 
 {% endif %}
 
         

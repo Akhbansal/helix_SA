@@ -16,12 +16,12 @@
 			this,
 			var('batch_name'),
 			model.original_file_path,
-			''
+			var('where_clause_source_col_name')
 		)}}","{{ set_query_tagging() }}",
-        "DELETE from {{this}} WHERE DISCHARGE_DATE >= ( select MIN(DISCHARGE_DATE) AS MIN_DISCH_DT_DEL
-        FROM  {{ ref('helix_stg_monthly_premier_stg_core_patient_element') }}  )
-        AND DISCHARGE_DATE <= (select LAST_DAY(MAX(DISCHARGE_DATE)) AS MAX_DISCH_DT_DEL 
-        FROM  {{ ref('helix_stg_monthly_premier_stg_core_patient_element') }}  )"],
+        "DELETE from {{this}} where discharge_date >= (select MIN(DISCHARGE_DATE) AS MIN_DISCH_DT_DEL
+        FROM  {{ source('helix_analytics_de_proj_stg', 'STG_CORE_PATIENT_ELEMENT') }}  )
+        AND discharge_date <= (select LAST_DAY(MAX(DISCHARGE_DATE)) AS MAX_DISCH_DT_DEL 
+        FROM  {{ source('helix_analytics_de_proj_stg', 'STG_CORE_PATIENT_ELEMENT') }}  ) ","{{ set_query_tagging() }}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
     "{{update_post_data_load_task_run_stats(

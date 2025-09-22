@@ -12,7 +12,7 @@
     unique_key="INJURY_CODE",
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
-        source('helix_analytics_de_proj_raw_workers_comp', 'RAW_CV_INJURY_CAUSE'),
+        source('helix_analytics_de_proj_raw_workers_comp', 'RAW_WORKERS_COMP_DIM_CAUSE_OF_INJURY'),
         this,
         var('batch_name'),
         model.original_file_path,
@@ -34,14 +34,14 @@
 
         
 SELECT 
-    RAW_CV_INJURY_CAUSE.INJURY_CODE AS INJURY_CODE,
-    RAW_CV_INJURY_CAUSE.INJURY_CAUSE AS INJURY_CAUSE,
-    RAW_CV_INJURY_CAUSE.INJURY_CAUSE_DETAIL AS INJURY_CAUSE_DETAIL,
+    RAW_CV_INJURY_CAUSE.CODE AS INJURY_CODE,
+    NULL AS INJURY_CAUSE,
+    RAW_CV_INJURY_CAUSE.CAUSE_OF_INJURY_DETAIL AS INJURY_CAUSE_DETAIL,
     'EPIC' AS DATA_SOURCE_NAME,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
 FROM
-    {{ source("helix_analytics_de_proj_raw_workers_comp", "RAW_CV_INJURY_CAUSE") }} RAW_CV_INJURY_CAUSE
+    {{ source("helix_analytics_de_proj_raw_workers_comp", "RAW_WORKERS_COMP_DIM_CAUSE_OF_INJURY") }} RAW_CV_INJURY_CAUSE
     
 
 {% if is_incremental() %}

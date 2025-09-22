@@ -9,14 +9,14 @@
 {{ config(
     materialized='incremental',
     alias='FACT_AHRQ_INPATIENT_MEASURE',
-    unique_key='IP_QUALITY_MEASURE_ID_SK',
+    unique_key='',
     pre_hook=["{{ get_materialization() }}",
 		"{{update_pre_data_load_task_run_stats(
 			source('helix_analytics_de_proj_stg', 'STG_AHRQ_INPATIENT_MEASURE'),
 			this,
 			var('batch_name'),
 			model.original_file_path,
-			''
+			var('where_clause_source_col_name')
 		)}}","{{ set_query_tagging() }}" , 
         "DELETE from {{this}} WHERE DISCHARGE_DATE >= ( select MIN(DISCHARGE_DATE) AS MIN_DISCH_DT_DEL
         FROM  {{ ref('helix_stg_monthly_premier_stg_core_patient_element') }}  )

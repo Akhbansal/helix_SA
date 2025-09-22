@@ -9,7 +9,7 @@
 {{ config(
     materialized='incremental',
     alias='FACT_AGENT_PAC_CALL',
-    unique_key=['AGENT_ID','EVENT_START'],
+    unique_key=[],
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
         source('helix_analytics_de_proj_stg', 'STG_CISCO_AGENT_PAC_CALL'),
@@ -17,7 +17,7 @@
         var('batch_name'),
         model.original_file_path,
         var('where_clause_source_col_name')
-    )}}","{{ set_query_tagging() }}"],
+    )}}","{{ set_query_tagging() }}","TRUNCATE TABLE {{this}}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
     "{{update_post_data_load_task_run_stats(
@@ -34,7 +34,11 @@
 
         
 SELECT 
-    (SELECT CASE WHEN MAX(EVENT_ID)=NULL THEN 1 ELSE MAX(EVENT_ID)+1 END AS EVENT_ID FROM {{this}}) AS EVENT_ID,
+    --(SELECT CASE WHEN MAX(EVENT_ID)=NULL THEN 1 ELSE MAX(EVENT_ID)+1 END AS EVENT_ID FROM {{this}}) AS EVENT_ID,
+    COALESCE(
+                (SELECT MAX(EVENT_ID)
+                FROM {{this}}), 1
+        ) + ROW_NUMBER() OVER (ORDER BY LAST_MODIFIED_DATE) AS EVENT_ID,
     STG_CISCO_AGENT_PAC_CALL.EVENTDUR AS EVENT_DURATION,
     STG_CISCO_AGENT_PAC_CALL.ANI AS AUTOMATED_NUMBER_IDENTIFICATION,
     STG_CISCO_AGENT_PAC_CALL.APPNAME AS APP_NAME,
@@ -59,7 +63,7 @@ SELECT
     STG_CISCO_AGENT_PAC_CALL.EVENTEND AS EVENT_END,
     STG_CISCO_AGENT_PAC_CALL.EVENTDATE AS EVENT_DATE,
     STG_CISCO_AGENT_PAC_CALL.EVENTSTART AS EVENT_START,
-    'EPIC' AS DATA_SOURCE_NAME,
+    'CISCO' AS DATA_SOURCE_NAME,
     STG_CISCO_AGENT_PAC_CALL.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
@@ -67,8 +71,8 @@ FROM
     {{ ref("helix_stg_daily_epic_stg_cisco_agent_pac_call") }} STG_CISCO_AGENT_PAC_CALL
     
 {% if is_incremental() %}
-    WHERE STG_CISCO_AGENT_PAC_CALL.LAST_MODIFIED_DATE > (select COALESCE(max(FACT_AGENT_PAC_CALL.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
-    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+    WHERE --STG_CISCO_AGENT_PAC_CALL.LAST_MODIFIED_DATE > (select COALESCE(max(FACT_AGENT_PAC_CALL.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+       {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 {% endif %}
 
         

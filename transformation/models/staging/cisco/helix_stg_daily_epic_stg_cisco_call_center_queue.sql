@@ -9,14 +9,14 @@
 {{ config(
     materialized='incremental',
     alias='STG_CISCO_CALL_CENTER_QUEUE',
-    unique_key=['ORGANIZATION','COMPANY','DEPARTMENT','LOB','TYPE_OF_CALL','CALL_TYPE','LANGUAGE'],
+    unique_key=['ORGANIZATION','COMPANY','DEPARTMENT','LOB','TYPE_OF_CALL','CALL_TYPE','LANGUAGE','ENTERPRISE_NAME'],
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
-        source('helix_analytics_de_proj_raw_cisco','RAW_CC_CALL_TYPE'),
+        source('helix_analytics_de_proj_raw_cisco','RAW_V_CALLTYPENAME'),
         this,
         var('batch_name'),
         model.original_file_path,
-        var('where_clause_source_col_name')
+        ''
     )}}","{{ set_query_tagging() }}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
@@ -33,51 +33,55 @@
 
 WITH CTE AS (
     SELECT
-    CALLTYPEID
-    , ENTERPRISENAME
+    --CALLTYPEID
+    ENTERPRISENAME
     , COMPANY
-    , "ORGANIZATION"
+    , ORGANIZATION
     , DEPARTMENT
-    , CALL_TYPE
-    , "LOB"
-    , TYPE_OF_CALL
+    , CALLTYPE
+    , LOB
+    , TYPEOFCALL
     , LANGUAGE
-    , INCLUDE_FCR
-    ,LAST_MODIFIED_DATE
+    , INC_FCR
+    ,CURRENT_TIMESTAMP AS LAST_MODIFIED_DATE
     
-    FROM {{ source('helix_analytics_de_proj_raw_cisco','RAW_CC_CALL_TYPE') }}
+    FROM {{ source('helix_analytics_de_proj_raw_cisco','RAW_V_CALLTYPENAME') }}
 
     UNION
 
 
     SELECT
-    distinct NVL(t.CALLTYPEID,0)
-    , NVL(ct.ENTERPRISENAME,'Unspecified')
+    distinct --NVL(t.CALLTYPEID,0)
+     NVL(ct.ENTERPRISENAME,'Unspecified')
     , NVL(ct.COMPANY,'Unspecified')
     , NVL(ct.ORGANIZATION,'Unspecified')
     , NVL(ct.DEPARTMENT,'Unspecified')
-    , NVL(ct.CALL_TYPE,'Unspecified')
+    , NVL(ct.CALLTYPE,'Unspecified')
     , NVL(ct.LOB,'Unspecified')
-    , NVL(ct.TYPE_OF_CALL,'Unspecified')
+    , NVL(ct.TYPEOFCALL,'Unspecified')
     , NVL(ct.LANGUAGE,'Unspecified')
-    , NVL(ct.Include_FCR,'Unspecified')
-    , ct.LAST_MODIFIED_DATE
+    , NVL(ct.INC_FCR,'Unspecified')
+    , CURRENT_TIMESTAMP AS LAST_MODIFIED_DATE
     FROM {{ source('helix_analytics_de_proj_raw_cisco','RAW_T_TERMINATION_CALL_DETAIL')}} t
-    LEFT JOIN  {{ source('helix_analytics_de_proj_raw_cisco','RAW_CC_CALL_TYPE') }} ct ON ct.CALLTYPEID = t.CALLTYPEID
+    LEFT JOIN  {{ source('helix_analytics_de_proj_raw_cisco','RAW_V_CALLTYPENAME') }} ct ON ct.CALLTYPEID = t.CALLTYPEID
 )
         
 SELECT 
-    (SELECT CASE WHEN MAX(QUEUE_ID_SK)=NULL THEN 1 ELSE MAX(QUEUE_ID_SK)+1 END AS QUEUE_ID_SK FROM {{this}}) AS QUEUE_ID_SK,
+    COALESCE(
+                (SELECT MAX(QUEUE_ID_SK)
+                FROM HELIX_DB_CDW_DEV.CDW_CLINICAL.DIM_CALL_CENTER_QUEUE), 1
+        ) + ROW_NUMBER() OVER (ORDER BY ORGANIZATION,COMPANY,DEPARTMENT,LOB,TYPEOFCALL,CALLTYPE,LANGUAGE,ENTERPRISENAME) AS QUEUE_ID_SK,
+    --(SELECT CASE WHEN MAX(QUEUE_ID_SK)=NULL THEN 1 ELSE MAX(QUEUE_ID_SK)+1 END AS QUEUE_ID_SK FROM {{this}}) AS QUEUE_ID_SK,
     CTE.ORGANIZATION AS ORGANIZATION,
     CTE.COMPANY AS COMPANY,
     CTE.DEPARTMENT AS DEPARTMENT,
     CTE.LOB AS LOB,
-    CTE.CALL_TYPE AS CALL_TYPE,
+    CTE.CALLTYPE AS CALL_TYPE,
     CTE.LANGUAGE AS LANGUAGE,
-    CTE.TYPE_OF_CALL AS TYPE_OF_CALL,
-    CTE.CALLTYPEID AS CALL_TYPE_ID,
+    CTE.TYPEOFCALL AS TYPE_OF_CALL,
+    --CTE.CALLTYPEID AS CALL_TYPE_ID,
     CTE.ENTERPRISENAME AS ENTERPRISE_NAME, 
-    CTE.INCLUDE_FCR AS FCR_ELIGIBLE,
+    CTE.INC_FCR AS FCR_ELIGIBLE,
     'EPIC' AS DATA_SOURCE_NAME,
     CTE.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}

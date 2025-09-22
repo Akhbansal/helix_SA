@@ -16,7 +16,8 @@
         this,
         var('batch_name'),
         model.original_file_path,
-        var('where_clause_source_col_name')
+        var('where_clause_source_col_name'),
+        'SOURCE_LAST_MODIFIED_UTC'
     )}}","{{ set_query_tagging() }}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
@@ -44,13 +45,13 @@ RAW_PDDR.discharge_year,
 RAW_PDDR.discharge_day_of_week,
 RAW_PDDR.discharged_on_holiday,
 RAW_PDDR.discharge_weekday,
-RAW_PDDR.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+RAW_PDDR.SOURCE_LAST_MODIFIED_UTC AS LAST_MODIFIED_DATE,
 {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
 FROM
     {{ source("helix_analytics_de_premier_proj_raw", "RAW_PREM_DISCHARGE_DATE_REFERENCE") }} RAW_PDDR
     
 {% if is_incremental() %}
-    WHERE RAW_PDDR.LAST_MODIFIED_DATE > (select COALESCE(max(LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+    WHERE RAW_PDDR.SOURCE_LAST_MODIFIED_UTC > (select COALESCE(max(LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
     AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 {% endif %}
 

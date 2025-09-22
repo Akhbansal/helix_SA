@@ -9,7 +9,7 @@
 {{ config(
     materialized='incremental',
     alias='DIM_AHRQ_QUALITY_MEASURE_REFERENCE',
-    unique_key='QLTY_MEASURE_IND_REFERENCE_ID_SK',
+    unique_key='',
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
         source('helix_analytics_de_proj_stg', 'STG_CLARITY_PREM_QLTY_MEASURE_IND_REF'),
@@ -39,7 +39,7 @@ SELECT
     STG_CLARITY_PREM_QLTY_MEASURE_IND_REF.QMR_MEASURE_TYPE AS QMR_MEASURE_TYPE,
     STG_CLARITY_PREM_QLTY_MEASURE_IND_REF.QMR_MEASURE_DESC AS QMR_MEASURE_DESCRIPTION,
     STG_CLARITY_PREM_QLTY_MEASURE_IND_REF.QMR_MEASURE_CAT AS QMR_MEASURE_CATEGORY,
-    'EPIC' AS DATA_SOURCE_NAME,
+    'PREMIER' AS DATA_SOURCE_NAME,
     STG_CLARITY_PREM_QLTY_MEASURE_IND_REF.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
@@ -48,8 +48,8 @@ FROM
     
 
 {% if is_incremental() %}
-    WHERE STG_CLARITY_PREM_QLTY_MEASURE_IND_REF.LAST_MODIFIED_DATE > (select COALESCE(max(DIM_AHRQ_QUALITY_MEASURE_REFERENCE.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
-    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+ ----   WHERE STG_CLARITY_PREM_QLTY_MEASURE_IND_REF.LAST_MODIFIED_DATE > (select COALESCE(max(DIM_AHRQ_QUALITY_MEASURE_REFERENCE.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+    WHERE   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 {% endif %}
 
         

@@ -16,7 +16,7 @@
         this,
         var('batch_name'),
         model.original_file_path,
-        var('where_clause_source_col_name')
+        ''
     )}}","truncate table  IF EXISTS {{this}} ","{{ set_query_tagging() }}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
@@ -26,7 +26,7 @@
         model.original_file_path,
         'COMPLETED',
         'NA',
-        var('where_clause_source_col_name')
+        ''
     )}}"
     ]
 )}}
@@ -39,7 +39,7 @@ ORG_REF.POINT_OF_ORIGIN_DESC AS POINT_OF_ORIGIN_DESC,
 --{{ dbt_utils.generate_surrogate_key(['AGE_GROUP1','AGE_GROUP2','AGE_GROUP3','AGE_GROUP4']) }} AS CHECKSUM_HASH_KEY,
 
     'PREMIER' AS DATA_SOURCE_NAME,
-    ORG_REF.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    ORG_REF.SOURCE_LAST_MODIFIED_UTC AS LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
 FROM
     {{ source("helix_analytics_de_premier_proj_raw", "RAW_PREM_POINT_OF_ORIGIN_REFERENCE") }} ORG_REF

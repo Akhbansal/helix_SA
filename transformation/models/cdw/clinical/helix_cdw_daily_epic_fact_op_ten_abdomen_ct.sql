@@ -9,7 +9,7 @@
 {{ config(
     materialized='incremental',
     alias='FACT_OP_TEN_ABDOMEN_CT',
-    unique_key='OP_TEN_ABDOMEN_CT_ID',
+    unique_key='HAR_ACCOUNT_ID',
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
         source('helix_analytics_de_proj_stg', 'STG_CLARITY_HB_ACCTHAR'),

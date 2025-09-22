@@ -16,7 +16,7 @@
         this,
         var('batch_name'),
         model.original_file_path,
-        var('where_clause_source_col_name')
+        var('where_clause_source_col_name'),'SOURCE_LAST_MODIFIED_UTC'
     )}}","truncate table  IF EXISTS {{this}} ","{{ set_query_tagging() }}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
@@ -40,6 +40,7 @@ FAC_DEMOGRAPHC.cmi	AS	cmi	,
 FAC_DEMOGRAPHC.cost_type	AS	cost_type	,
 FAC_DEMOGRAPHC.cost_type_desc	AS	cost_type_desc	,
 FAC_DEMOGRAPHC.facility_id	AS	facility_id	,
+NULL AS FACILITY_DEMOGRAPHIC_ID_SK,
 FAC_DEMOGRAPHC.high_managed_care	AS 	high_managed_care	,
 FAC_DEMOGRAPHC.high_medicare	AS 	high_medicare	,
 FAC_DEMOGRAPHC.hr_neonatal_care	AS 	hr_neonatal_care	,
@@ -69,7 +70,7 @@ FAC_DEMOGRAPHC.urban_rural	AS 	urban_rural	,
                             AS CHECKSUM_HASH_KEY,
 
     'PREMIER' AS DATA_SOURCE_NAME,
-    FAC_DEMOGRAPHC.MODIFIED_DATE AS MODIFIED_DATE,
+    FAC_DEMOGRAPHC.SOURCE_LAST_MODIFIED_UTC AS LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
 FROM
     {{ source("helix_analytics_de_premier_proj_raw", "RAW_PREM_FACILITY_DEMOGRAPHIC") }} FAC_DEMOGRAPHC

@@ -68,7 +68,7 @@ daily_discharges AS (
     FROM
        {{ source('helix_analytics_de_proj_cdw','FACT_INPATIENT_ENCOUNTER') }}  a
     WHERE
-        a.discharged_date_key between 20240101 and 20240815
+        TO_DATE(a.discharged) between date_trunc('YEAR', CURRENT_DATE) and CURRENT_DATE
     GROUP BY
         division, record_group, division_order, record_type_order
 ),
@@ -103,7 +103,8 @@ daily_targets AS (
     FROM
     {{ source('helix_analytics_de_proj_cdw','FACT_BUDGET_INPATIENT_DAILY') }} a
     WHERE
-        TO_DATE(a.BUDGET_DATE) between TO_DATE('20240810') and TO_DATE('20240815')
+        TO_DATE(a.BUDGET_DATE) between (case when dayofweek(current_date) = 6 then current_date
+    else next_day(current_date, 'SAT')-7 END) and current_date
     GROUP BY
         division, record_group, division_order, record_type_order
 ),
@@ -132,11 +133,12 @@ SELECT
     thursday,
     friday,
     ytd_total,
-    round(ytd_total / (DATEDIFF('day', TO_DATE('20240101', 'YYYYMMDD'), TO_DATE('20240815', 'YYYYMMDD')) + 1), 5) as ytd_average,
+    round(ytd_total / (DATEDIFF('day', (case when dayofweek(current_date) = 6 then current_date
+    else next_day(current_date, 'SAT')-7 END), current_date) + 1), 5) as ytd_average,
     null as prior_year,
-    '20240815' as run_date,
+    current_date as run_date,
     record_group,
-    current_date () AS LAST_MODIFIED_DATE,
+    current_timestamp() AS LAST_MODIFIED_DATE,
    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }},
     data_source_name
 FROM union_data
@@ -145,6 +147,5 @@ FROM union_data
 select * from final_union final
 
 {% if is_incremental() %}
-WHERE final.LAST_MODIFIED_DATE > (select COALESCE(max(RPT_ACTIVITY.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
-AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+WHERE {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 {% endif %}

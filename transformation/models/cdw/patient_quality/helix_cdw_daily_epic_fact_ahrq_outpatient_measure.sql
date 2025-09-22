@@ -9,7 +9,6 @@
 {{ config(
     materialized='incremental',
     alias='FACT_AHRQ_OUTPATIENT_MEASURE',
-    unique_key='OP_QUALITY_MEASURE_ID_SK',
     pre_hook=["{{ get_materialization() }}",
 		"{{update_pre_data_load_task_run_stats(
 			source('helix_analytics_de_proj_stg', 'STG_AHRQ_OUTPATIENT_MEASURE'),

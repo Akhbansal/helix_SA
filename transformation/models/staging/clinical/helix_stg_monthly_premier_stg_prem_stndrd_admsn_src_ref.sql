@@ -12,11 +12,11 @@
     unique_key=[],
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
-        source('helix_analytics_de_premier_proj_raw', 'RAW_PREM_SDRD_ADMSN_SRCE_REF'),
+        source('helix_analytics_de_premier_proj_raw', 'RAW_PREM_PREMIER_STANDARD_ADMISSION_SOURCE_REFERENCE'),
         this,
         var('batch_name'),
         model.original_file_path,
-        var('where_clause_source_col_name')
+        ''
     )}}","truncate table  IF EXISTS {{this}} ","{{ set_query_tagging() }}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
@@ -26,23 +26,25 @@
         model.original_file_path,
         'COMPLETED',
         'NA',
-        var('where_clause_source_col_name')
+        ''
     )}}"
     ]
 )}}
 
-SELECT  
 
+
+
+SELECT  
     SRCE_REF.ADMIT_SOURCE AS ADMIT_SOURCE,
-    SRCE_REF.ADMIT_SOURCE_DESCRIPTION AS ADMIT_SOURCE,
+    SRCE_REF.ADMIT_SOURCE_DESC AS ADMIT_SOURCE_DESCRIPTION,
 
    -- {{ dbt_utils.generate_surrogate_key(['PROVIDER_PHY_NAME','PRAC_SPECIALTY_CODE','PRAC_SPECIALTY_DESC']) }} AS CHECKSUM_HASH_KEY,
 
     'PREMIER' AS DATA_SOURCE_NAME,
-    SRCE_REF.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    SRCE_REF.SOURCE_LAST_MODIFIED_UTC AS LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
 FROM
-    {{ source("helix_analytics_de_premier_proj_raw", "RAW_PREM_SDRD_ADMSN_SRCE_REF") }} SRCE_REF
+    {{ source("helix_analytics_de_premier_proj_raw", "RAW_PREM_PREMIER_STANDARD_ADMISSION_SOURCE_REFERENCE") }} SRCE_REF
 
 {% if is_incremental() %}
     -- WHERE AHRQ_PATIENT_SAFETY_INDICATOR90.LAST_MODIFIED_DATE > (select COALESCE(max(AHRQ_PATIENT_SAFETY_INDICATORS90.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})

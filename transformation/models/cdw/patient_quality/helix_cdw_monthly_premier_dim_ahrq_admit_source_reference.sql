@@ -12,7 +12,7 @@
         this,
         var('batch_name'),
         model.original_file_path,
-        var('where_clause_source_col_name')
+       ''
     )}}", "{{ set_query_tagging() }}"
         ],
     post_hook=[
@@ -23,7 +23,7 @@
         model.original_file_path,
         'COMPLETED',
         'NA',
-        var('where_clause_source_col_name')
+        ''
     )}}"
     ]
 )}}
@@ -31,18 +31,21 @@
 SELECT
     SRC_REF.ADMIT_SOURCE as ADMIT_SOURCE,
     SRC_REF.ADMIT_SOURCE_DESCRIPTION as ADMIT_SOURCE_DESCRIPTION,
-
-    (SELECT CASE WHEN MAX(STANDARD_ADMISSION_SOURCE_REFERENCE_ID_SK) IS NULL THEN 1 ELSE MAX(STANDARD_ADMISSION_SOURCE_REFERENCE_ID_SK)+1 END AS STANDARD_ADMISSION_SOURCE_REFERENCE_ID_SK FROM {{this}}) AS STANDARD_ADMISSION_SOURCE_REFERENCE_ID_SK,
+          COALESCE(
+       (SELECT MAX(STANDARD_ADMISSION_SOURCE_REFERENCE_ID) FROM {{ this }}), 0) 
+       + ROW_NUMBER() OVER (ORDER BY ADMIT_SOURCE) AS STANDARD_ADMISSION_SOURCE_REFERENCE_ID, 
+--(SELECT CASE WHEN MAX(STANDARD_ADMISSION_SOURCE_REFERENCE_ID) IS NULL THEN 1 ELSE MAX(STANDARD_ADMISSION_SOURCE_REFERENCE_ID)+1 END AS STANDARD_ADMISSION_SOURCE_REFERENCE_ID FROM {{this}}) AS STANDARD_ADMISSION_SOURCE_REFERENCE_ID,
     -- AGE_REF.CHECKSUM_HASH_KEY AS CHECKSUM_HASH_KEY,
     SRC_REF.DATA_SOURCE_NAME AS DATA_SOURCE_NAME,
     SRC_REF.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
 
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
 FROM
-   {{ ref('helix_stg_monthly_premier_stg_prem_stndrd_admsn_src_ref') }} SRC_REF 
+   {{ ref("helix_stg_monthly_premier_stg_prem_stndrd_admsn_src_ref") }} SRC_REF 
 
 {% if is_incremental() %}
 
-    WHERE {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+   WHERE LAST_MODIFIED_DATE > (select COALESCE(max(DIM_AHRQ_ADMIT_SOURCE_REFERENCE.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 
 {% endif %}

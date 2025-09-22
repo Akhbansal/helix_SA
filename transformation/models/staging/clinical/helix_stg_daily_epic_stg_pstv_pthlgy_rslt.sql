@@ -9,14 +9,14 @@
 {{ config(
     materialized='incremental',
     alias='STG_CLARITY_PSTV_PTHLGY_RSLT',
-    unique_key='PSTV_PATHOLOGY_RESULT_ID',
+    unique_key=['CASE_NAME', 'PATIENT_ID','PSTV_PTHLGY_RSLT_RANK'],
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
         source('helix_analytics_de_proj_stg', 'STG_CLARITY_LAND_PSTV_PTHLGY_RSLT'),
         this,
         var('batch_name'),
         model.original_file_path,
-        var('where_clause_source_col_name')
+        ''
     )}}","{{ set_query_tagging() }}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
@@ -60,8 +60,7 @@ WITH CTE AS (
         PYR.PAYOR_ID_SK as PAYORID,
         LPPR.PERFORMING_LAB,
         LPPR.ORDERING_DEPARTMENT,
-        LPPR.SOURCE_TEST_REQUEST,
-        LPPR.LAST_MODIFIED_DATE as LAST_MODIFIED_DATE
+        LPPR.SOURCE_TEST_REQUEST
     FROM  
         {{ ref("helix_stg_daily_epic_stg_clarity_land_pstv_pthlgy_rslt") }} LPPR
         
@@ -109,7 +108,7 @@ SELECT
     CTE.PATIENT_ID AS PATIENT_ID,
     COALESCE(
             (SELECT MAX(PSTV_PATHOLOGY_RESULT_ID) 
-            FROM {{ source('helix_analytics_de_proj_stg','STG_CLARITY_PSTV_PTHLGY_RSLT')}}), 0
+            FROM {{ this }}), 0
     ) + ROW_NUMBER() OVER (ORDER BY PATIENT_ID) AS PSTV_PATHOLOGY_RESULT_ID,
     CTE.MRN AS MRN,
     CTE.PAT_SEX AS PAT_SEX,
@@ -129,8 +128,9 @@ SELECT
     CTE.PERFORMING_LAB AS PERFORMING_LAB,
     CTE.ORDERING_DEPARTMENT AS ORDERING_DEPARTMENT,
     CTE.SOURCE_TEST_REQUEST AS SOURCE_TEST_REQUEST,
+    IFF(CTE.CMPNNT_VALUE={{ var('STG_CLARITY_PSTV_PTHLGY_RSLT')['mv_SurgPath'] }} ,{{ var('STG_CLARITY_PSTV_PTHLGY_RSLT')['mv_Comp_Rslt_Type_Key_SurgPath'] }} , {{ var('STG_CLARITY_PSTV_PTHLGY_RSLT')['mv_Comp_Rslt_Type_Key_Cyt'] }} ) AS COMPONENT_RESULT_TYPE_ID,
+    'N' as PROCESS_FLAG,
     'EPIC' AS DATA_SOURCE_NAME,
-    CTE.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
 FROM
@@ -138,8 +138,7 @@ FROM
     
 
 {% if is_incremental() %}
-    WHERE CTE.LAST_MODIFIED_DATE > (select COALESCE(max(STG_CLARITY_PSTV_PTHLGY_RSLT.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
-    AND {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+    WHERE {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 {% endif %}
 
         

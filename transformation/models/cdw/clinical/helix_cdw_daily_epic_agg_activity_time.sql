@@ -16,7 +16,10 @@
         var('batch_name'),
         model.original_file_path,
         ''
-    )}}","{{ set_query_tagging() }}","TRUNCATE TABLE {{ this }}"],
+    )}}","{{ set_query_tagging() }}",
+    
+    "DELETE FROM {{ this }} WHERE run_date BETWEEN date_trunc('YEAR', CURRENT_DATE) AND current_date"],
+
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
     "{{update_post_data_load_task_run_stats(
@@ -58,44 +61,44 @@ time_aggregations AS (
         a.DISCHARGE_NURSING_STATION_ID as nursing_station,
 
         -- YESTERDAY metrics
-        SUM(CASE WHEN TO_DATE(a.discharged) = TO_DATE(DATEADD(DAY, -1, CURRENT_DATE())) AND HOUR(a.discharged) BETWEEN 0 AND 6 THEN 1 ELSE 0 END) AS yesterday_12_am_7_am,
-        SUM(CASE WHEN TO_DATE(a.discharged) = TO_DATE(DATEADD(DAY, -1, CURRENT_DATE())) AND HOUR(a.discharged) BETWEEN 7 AND 10 THEN 1 ELSE 0 END) AS yesterday_7_am_11_am,
-        SUM(CASE WHEN TO_DATE(a.discharged) = TO_DATE(DATEADD(DAY, -1, CURRENT_DATE())) AND HOUR(a.discharged) BETWEEN 11 AND 12 THEN 1 ELSE 0 END) AS yesterday_11_am_1_pm,
-        SUM(CASE WHEN TO_DATE(a.discharged) = TO_DATE(DATEADD(DAY, -1, CURRENT_DATE())) AND HOUR(a.discharged) BETWEEN 13 AND 14 THEN 1 ELSE 0 END) AS yesterday_1_pm_3_pm,
-        SUM(CASE WHEN TO_DATE(a.discharged) = TO_DATE(DATEADD(DAY, -1, CURRENT_DATE())) AND HOUR(a.discharged) BETWEEN 15 AND 16 THEN 1 ELSE 0 END) AS yesterday_3_pm_5_pm,
-        SUM(CASE WHEN TO_DATE(a.discharged) = TO_DATE(DATEADD(DAY, -1, CURRENT_DATE())) AND HOUR(a.discharged) BETWEEN 17 AND 23 THEN 1 ELSE 0 END) AS yesterday_5_pm_12_am,
-        AVG(CASE WHEN TO_DATE(a.discharged) = TO_DATE(DATEADD(DAY, -1, CURRENT_DATE())) THEN (HOUR(a.discharged)*3600 + MINUTE(a.discharged)*60 + SECOND(a.discharged)) ELSE NULL END) AS yesterday_average_time_float,
+        SUM(CASE WHEN TO_DATE(a.discharged) = TO_DATE(DATEADD(DAY, -1, CURRENT_DATE)) AND HOUR(a.discharged) BETWEEN 0 AND 6 THEN 1 ELSE 0 END) AS yesterday_12_am_7_am,
+        SUM(CASE WHEN TO_DATE(a.discharged) = TO_DATE(DATEADD(DAY, -1, CURRENT_DATE)) AND HOUR(a.discharged) BETWEEN 7 AND 10 THEN 1 ELSE 0 END) AS yesterday_7_am_11_am,
+        SUM(CASE WHEN TO_DATE(a.discharged) = TO_DATE(DATEADD(DAY, -1, CURRENT_DATE)) AND HOUR(a.discharged) BETWEEN 11 AND 12 THEN 1 ELSE 0 END) AS yesterday_11_am_1_pm,
+        SUM(CASE WHEN TO_DATE(a.discharged) = TO_DATE(DATEADD(DAY, -1, current_date)) AND HOUR(a.discharged) BETWEEN 13 AND 14 THEN 1 ELSE 0 END) AS yesterday_1_pm_3_pm,
+        SUM(CASE WHEN TO_DATE(a.discharged) = TO_DATE(DATEADD(DAY, -1, CURRENT_DATE)) AND HOUR(a.discharged) BETWEEN 15 AND 16 THEN 1 ELSE 0 END) AS yesterday_3_pm_5_pm,
+        SUM(CASE WHEN TO_DATE(a.discharged) = TO_DATE(DATEADD(DAY, -1, CURRENT_DATE)) AND HOUR(a.discharged) BETWEEN 17 AND 23 THEN 1 ELSE 0 END) AS yesterday_5_pm_12_am,
+        AVG(CASE WHEN TO_DATE(a.discharged) = TO_DATE(DATEADD(DAY, -1, CURRENT_DATE)) THEN (HOUR(a.discharged)*3600 + MINUTE(a.discharged)*60 + SECOND(a.discharged)) ELSE NULL END) AS yesterday_average_time_float,
         TO_VARCHAR(DATEADD('second', yesterday_average_time_float, '1970-01-01 00:00:00.000'::timestamp_ntz), 'HH24:MI:SS') AS yesterday_average_time_char,
 
         -- MTD (Month-to-Date) metrics
-        SUM(CASE WHEN TO_DATE(a.discharged) >= TO_DATE('2024-08-01') AND HOUR(a.discharged) BETWEEN 0 AND 6 THEN 1 ELSE 0 END) AS mtd_12_am_7_am,
-        SUM(CASE WHEN TO_DATE(a.discharged) >= TO_DATE('2024-08-01') AND HOUR(a.discharged) BETWEEN 7 AND 10 THEN 1 ELSE 0 END) AS mtd_7_am_11_am,
-        SUM(CASE WHEN TO_DATE(a.discharged) >= TO_DATE('2024-08-01') AND HOUR(a.discharged) BETWEEN 11 AND 12 THEN 1 ELSE 0 END) AS mtd_11am_1pm,
-        SUM(CASE WHEN TO_DATE(a.discharged) >= TO_DATE('2024-08-01') AND HOUR(a.discharged) BETWEEN 13 AND 14 THEN 1 ELSE 0 END) AS mtd_1_pm_3_pm,
-        SUM(CASE WHEN TO_DATE(a.discharged) >= TO_DATE('2024-08-01') AND HOUR(a.discharged) BETWEEN 15 AND 16 THEN 1 ELSE 0 END) AS mtd_3_pm_5_pm,
-        SUM(CASE WHEN TO_DATE(a.discharged) >= TO_DATE('2024-08-01') AND HOUR(a.discharged) BETWEEN 17 AND 23 THEN 1 ELSE 0 END) AS mtd_5_pm_12_am,
-        AVG(CASE WHEN TO_DATE(a.discharged) >= TO_DATE('2024-08-01') THEN (HOUR(a.discharged)*3600 + MINUTE(a.discharged)*60 + SECOND(a.discharged)) ELSE NULL END) AS mtd_average_time_float,
+        SUM(CASE WHEN TO_DATE(a.discharged) >= date_trunc('MONTH', CURRENT_DATE) AND HOUR(a.discharged) BETWEEN 0 AND 6 THEN 1 ELSE 0 END) AS mtd_12_am_7_am,
+        SUM(CASE WHEN TO_DATE(a.discharged) >= date_trunc('MONTH', CURRENT_DATE) AND HOUR(a.discharged) BETWEEN 7 AND 10 THEN 1 ELSE 0 END) AS mtd_7_am_11_am,
+        SUM(CASE WHEN TO_DATE(a.discharged) >= date_trunc('MONTH', CURRENT_DATE) AND HOUR(a.discharged) BETWEEN 11 AND 12 THEN 1 ELSE 0 END) AS mtd_11am_1pm,
+        SUM(CASE WHEN TO_DATE(a.discharged) >= date_trunc('MONTH', CURRENT_DATE) AND HOUR(a.discharged) BETWEEN 13 AND 14 THEN 1 ELSE 0 END) AS mtd_1_pm_3_pm,
+        SUM(CASE WHEN TO_DATE(a.discharged) >= date_trunc('MONTH', CURRENT_DATE) AND HOUR(a.discharged) BETWEEN 15 AND 16 THEN 1 ELSE 0 END) AS mtd_3_pm_5_pm,
+        SUM(CASE WHEN TO_DATE(a.discharged) >= date_trunc('MONTH', CURRENT_DATE) AND HOUR(a.discharged) BETWEEN 17 AND 23 THEN 1 ELSE 0 END) AS mtd_5_pm_12_am,
+        AVG(CASE WHEN TO_DATE(a.discharged) >= date_trunc('MONTH', CURRENT_DATE) THEN (HOUR(a.discharged)*3600 + MINUTE(a.discharged)*60 + SECOND(a.discharged)) ELSE NULL END) AS mtd_average_time_float,
         TO_VARCHAR(DATEADD('second', mtd_average_time_float, '1970-01-01 00:00:00.000'::timestamp_ntz), 'HH24:MI:SS') AS mtd_average_time_char,
 
         -- YTD (Year-to-Date) metrics
-        SUM(CASE WHEN TO_DATE(a.discharged) >= TO_DATE('2024-01-01') AND HOUR(a.discharged) BETWEEN 0 AND 6 THEN 1 ELSE 0 END) AS ytd_12_am_7_am,
-        SUM(CASE WHEN TO_DATE(a.discharged) >= TO_DATE('2024-01-01') AND HOUR(a.discharged) BETWEEN 7 AND 10 THEN 1 ELSE 0 END) AS ytd_7_am_11_am,
-        SUM(CASE WHEN TO_DATE(a.discharged) >= TO_DATE('2024-01-01') AND HOUR(a.discharged) BETWEEN 11 AND 12 THEN 1 ELSE 0 END) AS ytd_11_am_1_pm,
-        SUM(CASE WHEN TO_DATE(a.discharged) >= TO_DATE('2024-01-01') AND HOUR(a.discharged) BETWEEN 13 AND 14 THEN 1 ELSE 0 END) AS ytd_1_pm_3_pm,
-        SUM(CASE WHEN TO_DATE(a.discharged) >= TO_DATE('2024-01-01') AND HOUR(a.discharged) BETWEEN 15 AND 16 THEN 1 ELSE 0 END) AS ytd_3_pm_5_pm,
-        SUM(CASE WHEN TO_DATE(a.discharged) >= TO_DATE('2024-01-01') AND HOUR(a.discharged) BETWEEN 17 AND 23 THEN 1 ELSE 0 END) AS ytd_5_pm_12_am,
-        AVG(CASE WHEN TO_DATE(a.discharged) >= TO_DATE('2024-01-01') THEN (HOUR(a.discharged)*3600 + MINUTE(a.discharged)*60 + SECOND(a.discharged)) ELSE NULL END) AS ytd_average_time_float,
+        SUM(CASE WHEN TO_DATE(a.discharged) >= date_trunc('YEAR', CURRENT_DATE) AND HOUR(a.discharged) BETWEEN 0 AND 6 THEN 1 ELSE 0 END) AS ytd_12_am_7_am,
+        SUM(CASE WHEN TO_DATE(a.discharged) >= date_trunc('YEAR', CURRENT_DATE) AND HOUR(a.discharged) BETWEEN 7 AND 10 THEN 1 ELSE 0 END) AS ytd_7_am_11_am,
+        SUM(CASE WHEN TO_DATE(a.discharged) >= date_trunc('YEAR', CURRENT_DATE) AND HOUR(a.discharged) BETWEEN 11 AND 12 THEN 1 ELSE 0 END) AS ytd_11_am_1_pm,
+        SUM(CASE WHEN TO_DATE(a.discharged) >= date_trunc('YEAR', CURRENT_DATE) AND HOUR(a.discharged) BETWEEN 13 AND 14 THEN 1 ELSE 0 END) AS ytd_1_pm_3_pm,
+        SUM(CASE WHEN TO_DATE(a.discharged) >= date_trunc('YEAR', CURRENT_DATE) AND HOUR(a.discharged) BETWEEN 15 AND 16 THEN 1 ELSE 0 END) AS ytd_3_pm_5_pm,
+        SUM(CASE WHEN TO_DATE(a.discharged) >= date_trunc('YEAR', CURRENT_DATE) AND HOUR(a.discharged) BETWEEN 17 AND 23 THEN 1 ELSE 0 END) AS ytd_5_pm_12_am,
+        AVG(CASE WHEN TO_DATE(a.discharged) >= date_trunc('YEAR', CURRENT_DATE) THEN (HOUR(a.discharged)*3600 + MINUTE(a.discharged)*60 + SECOND(a.discharged)) ELSE NULL END) AS ytd_average_time_float,
         TO_VARCHAR(DATEADD('second', ytd_average_time_float, '1970-01-01 00:00:00.000'::timestamp_ntz), 'HH24:MI:SS') AS ytd_average_time_char,
 
         -- System columns
-        '2024-08-15' as run_date,
+        current_date as run_date,
         {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }},
         'AGG_ACTIVITY_TIME' as data_source_name
     FROM
     {{ source('helix_analytics_de_proj_cdw','FACT_INPATIENT_ENCOUNTER') }} a
     WHERE
         a.discharged IS NOT NULL
-        AND TO_DATE(a.discharged) BETWEEN TO_DATE('2024-01-01') AND TO_DATE('2024-08-15')
+        AND TO_DATE(a.discharged) BETWEEN date_trunc('YEAR', CURRENT_DATE) AND current_date
     GROUP BY
         facility, facility_order, care_center, nursing_station
 ),
@@ -133,7 +136,7 @@ SELECT
     run_date,
     facility_order,
     care_center_order,
-    current_date () AS LAST_MODIFIED_DATE,
+    current_timestamp() AS LAST_MODIFIED_DATE,
    {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }},
     data_source_name
 FROM time_aggregations
@@ -142,6 +145,5 @@ FROM time_aggregations
 select * from final_union final
 
 {% if is_incremental() %}
-WHERE final.LAST_MODIFIED_DATE > (select COALESCE(max(AGG_ACTIVITY_TIME.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
-AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+WHERE {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 {% endif %}

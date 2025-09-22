@@ -9,7 +9,7 @@
 {{ config(
     materialized='incremental',
     alias='STG_CISCO_AGENT_PAC_CALL',
-    unique_key=['AGENTKEY','EVENTSTART'],
+    unique_key=[],
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
         source('helix_analytics_de_proj_cdw', 'FACT_CALL_CENTER_CALL'),
@@ -17,7 +17,7 @@
         var('batch_name'),
         model.original_file_path,
         var('where_clause_source_col_name')
-    )}}","{{ set_query_tagging() }}"],
+    )}}","{{ set_query_tagging() }}","TRUNCATE TABLE {{this}}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
     "{{update_post_data_load_task_run_stats(
@@ -37,9 +37,9 @@ WITH IDLE_EVENT AS (
         A.AGENT_TEAM                  AS AGENTTEAM,
         A.DEPARTMENT                  AS DEPARTMENT,
         CASE
-            WHEN DI.DESCRIPTION = 'SIGNON'       THEN
+            WHEN upper(DI.DESCRIPTION) = 'SIGNON'       THEN
                 'AGENT SIGN ON'
-            WHEN DI.DESCRIPTION = 'SIGN OFF'      THEN
+            WHEN upper(DI.DESCRIPTION) = 'SIGN OFF'      THEN
                 'AGENT SIGN OFF'
             ELSE
                 'AGENT IDLE'
@@ -52,8 +52,8 @@ WITH IDLE_EVENT AS (
         'N/A'                         AS APPNAME,
         'EVENT REASON'                AS XFERSTATUS,
         CASE
-            WHEN DI.DESCRIPTION = 'SIGNON'       THEN                 'SYS DEFAULT'
-            WHEN DI.DESCRIPTION = 'SIGN OFF'      THEN                 'SYS DEFAULT'
+            WHEN upper(DI.DESCRIPTION) = 'SIGNON'       THEN                 'SYS DEFAULT'
+            WHEN upper(DI.DESCRIPTION) = 'SIGN OFF'      THEN                 'SYS DEFAULT'
             ELSE                 TO_CHAR(DI.DESCRIPTION) END EVENT_DISPOSITION,
         0                             AS WAITTIME,
         0                             AS TALKTIME,
@@ -70,9 +70,10 @@ WITH IDLE_EVENT AS (
         A.AGENT_ORGANIZATION, 
         I.LAST_MODIFIED_DATE
     FROM
-        {{ ref('helix_cdw_daily_epic_fact_call_center_agent_idle') }} I
-        LEFT JOIN {{ ref('helix_cdw_daily_epic_dim_call_center_idle_code') }}     DI ON DI.CALL_CENTER_IDLE_ID_SK = I.CALL_CENTER_IDLE_ID
-        LEFT JOIN {{ ref('helix_cdw_daily_epic_dim_call_center_agent') }}    A ON A.AGENT_ID_SK = I.AGENT_ID
+        --{{ ref('helix_cdw_daily_epic_fact_call_center_agent_idle') }} I
+        {{ source('helix_analytics_de_proj_cdw','FACT_CALL_CENTER_AGENT_IDLE') }} I
+        LEFT JOIN {{ source('helix_analytics_de_proj_cdw','DIM_CALL_CENTER_IDLE_CODE') }}     DI ON DI.CALL_CENTER_IDLE_ID_SK = I.CALL_CENTER_IDLE_ID
+        LEFT JOIN {{ source('helix_analytics_de_proj_cdw','DIM_CALL_CENTER_AGENT') }}    A ON A.AGENT_ID_SK = I.AGENT_ID
 
 )
 
@@ -82,7 +83,6 @@ WITH IDLE_EVENT AS (
         A.AGENT_TEAM                   AS AGENTTEAM,
         A.DEPARTMENT                   AS DEPARTMENT,
         I.CALL_EVENT                   AS EVENTTYPE,
-
         I.CALL_DATETIME                AS EVENTDATE,
         I.CALL_START_DATETIME         AS EVENTSTART,
         I.CALL_DATE                    AS EVENTEND,
@@ -98,11 +98,11 @@ WITH IDLE_EVENT AS (
         I.DISPOSITION_CALL_TYPE        AS DISCALLTYPE,
         TO_CHAR(I.IN_DISPOSITION)       AS DISDISPOSITION,
         CASE
-            WHEN C.QUESTION_NAME = '3002_OVERALLEXP' THEN
+            WHEN upper(C.QUESTION_NAME) = '3002_OVERALLEXP' THEN
                 C.ANSWER
         END                            CSAT_SCORE,
         CASE
-            WHEN C.QUESTION_NAME = '3002_OVERALLEXP' THEN
+            WHEN upper(C.QUESTION_NAME) = '3002_OVERALLEXP' THEN
                 C.SURVEY_UNC_PATH
         END                            CALL_DETAIL_LINK,
         I.CALL_DATE                AS DATEKEY,
@@ -112,10 +112,11 @@ WITH IDLE_EVENT AS (
         A.AGENT_ORGANIZATION,
         I.LAST_MODIFIED_DATE
     FROM
-        {{ ref('helix_cdw_daily_epic_fact_call_center_call') }}    I
-        LEFT OUTER JOIN {{ ref('helix_cdw_daily_epic_dim_call_center_queue') }}     DI ON DI.QUEUE_ID_SK = I.QUEUE_ID
-        LEFT OUTER JOIN {{ ref('helix_cdw_daily_epic_dim_call_center_agent') }}     A ON A.AGENT_ID_SK = I.AGENT_ID
-        LEFT OUTER JOIN {{ ref('helix_cdw_daily_epic_fact_call_center_csat') }}    C ON I.CALL_ID = C.CALL_ID
+        --{{ ref('helix_cdw_daily_epic_fact_call_center_call') }}    I
+        {{ source('helix_analytics_de_proj_cdw','FACT_CALL_CENTER_CALL') }} I
+        LEFT OUTER JOIN {{ source('helix_analytics_de_proj_cdw','DIM_CALL_CENTER_QUEUE') }}     DI ON DI.QUEUE_ID_SK = I.QUEUE_ID
+        LEFT OUTER JOIN {{ source('helix_analytics_de_proj_cdw','DIM_CALL_CENTER_AGENT') }}     A ON A.AGENT_ID_SK = I.AGENT_ID
+        LEFT OUTER JOIN {{ source('helix_analytics_de_proj_cdw','FACT_CALL_CENTER_CSAT') }}    C ON I.CALL_ID = C.CALL_ID
                                                             AND C.QUESTION_NAME = '3002_OVERALLEXP'
 
 )
@@ -314,7 +315,8 @@ SELECT
     CTE.DISDISPOSITION AS DISDISPOSITION,
     CTE.CSAT_SCORE AS CSAT_SCORE,
     CTE.CALL_DETAIL_LINK AS CALL_DETAIL_LINK,
-    CTE.DATEKEY AS DATEKEY,
+    --CTE.DATEKEY AS DATEKEY,
+    TO_CHAR(CTE.DATEKEY, 'YYYYMMDD')::INT as DATEKEY,
     CTE.AGENT_ORGANIZATION AS AGENT_ORGANIZATION,
     CTE.AGENTKEY AS AGENTKEY,
     'EPIC' AS DATA_SOURCE_NAME,
@@ -325,8 +327,8 @@ FROM
     CTE
     
 {% if is_incremental() %}
-    WHERE CTE.LAST_MODIFIED_DATE > (select COALESCE(max(STG_CISCO_AGENT_PAC_CALL.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
-    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+    WHERE --CTE.LAST_MODIFIED_DATE > (select COALESCE(max(STG_CISCO_AGENT_PAC_CALL.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+       {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 {% endif %}
 
         

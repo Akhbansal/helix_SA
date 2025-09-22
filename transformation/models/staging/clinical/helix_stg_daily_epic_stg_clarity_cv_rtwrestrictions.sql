@@ -12,7 +12,7 @@
     unique_key=['RESTRICTIONID','CLAIM_NUMBER'],
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
-        source('helix_analytics_de_proj_raw_workers_comp', 'RAW_CV_RTWRESTRICTIONS'),
+        source('helix_analytics_de_proj_raw_workers_comp', 'RAW_WORKERS_COMP_FOJP_MONTEFIORE_RTWRESTRICTION'),
         this,
         var('batch_name'),
         model.original_file_path,
@@ -54,7 +54,7 @@ SELECT
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
 FROM
-    {{ source("helix_analytics_de_proj_raw_workers_comp", "RAW_CV_RTWRESTRICTIONS") }} RAW_CV_RTWRESTRICTIONS
+    {{ source("helix_analytics_de_proj_raw_workers_comp", "RAW_WORKERS_COMP_FOJP_MONTEFIORE_RTWRESTRICTION") }} RAW_CV_RTWRESTRICTIONS
     
 
 {% if is_incremental() %}

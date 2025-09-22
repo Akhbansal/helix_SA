@@ -12,11 +12,11 @@
     unique_key='PAYOR_ID',
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
-        source('helix_analytics_de_proj_raw', 'RAW_CLARITY_EPM_2'),
+        source('helix_analytics_de_proj_raw', 'RAW_CLARITY_EPM_2_STG'),
         this,
         var('batch_name'),
         model.original_file_path,
-        var('where_clause_source_col_name')
+        ''
     )}}","{{ set_query_tagging() }}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
@@ -88,14 +88,14 @@ SELECT
     RAW_CLARITY_EPM_2.EXCL_MODIFIERS_GEN_AUTH_YN AS EXCL_MODIFIERS_GEN_AUTH_YN,
     RAW_CLARITY_EPM_2.NEVER_NEEDS_AUTH_YN AS NEVER_NEEDS_AUTH_YN,
     'EPIC' AS DATA_SOURCE_NAME,
-    RAW_CLARITY_EPM_2.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    CURRENT_TIMESTAMP AS LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
 FROM
-    {{ source("helix_analytics_de_proj_raw", "RAW_CLARITY_EPM_2") }} RAW_CLARITY_EPM_2
+    {{ source("helix_analytics_de_proj_raw", "RAW_CLARITY_EPM_2_STG") }} RAW_CLARITY_EPM_2
     
 {% if is_incremental() %}
-    where RAW_CLARITY_EPM_2.LAST_MODIFIED_DATE > (select COALESCE(max(STG_CLARITY_EPM_2.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+    where CURRENT_TIMESTAMP > (select COALESCE(max(STG_CLARITY_EPM_2.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
     AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 {% endif %}
 

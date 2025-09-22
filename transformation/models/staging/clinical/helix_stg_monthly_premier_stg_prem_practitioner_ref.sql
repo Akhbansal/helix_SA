@@ -1,5 +1,4 @@
 -- TRunc & Reload
---Model to load incremental data from 
 
 --if value of materialized is 'table ' it will be a full load else it is 'incremental'
 
@@ -16,7 +15,7 @@
         this,
         var('batch_name'),
         model.original_file_path,
-        var('where_clause_source_col_name')
+       ''
     )}}","truncate table  IF EXISTS {{this}} ","{{ set_query_tagging() }}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
@@ -26,7 +25,7 @@
         model.original_file_path,
         'COMPLETED',
         'NA',
-        var('where_clause_source_col_name')
+        ''
     )}}"
     ]
 )}}
@@ -34,15 +33,15 @@
 SELECT  
 
     PRAC_REF.PROVIDER_NUMBER  as PROVIDER_NUMBER,
-    PRAC_REF.PROVIDER_PHY_CODE as PROVIDER_PHY_CODE,
-    PRAC_REF.PROVIDER_PHY_NAME as PROVIDER_PHY_NAME,
+    PRAC_REF.PRAC_CODE as PROVIDER_PHY_CODE,
+    PRAC_REF.PRAC_NAME as PROVIDER_PHY_NAME,
     PRAC_REF.PRAC_SPECIALTY_CODE as PRAC_SPECIALTY_CODE,
     PRAC_REF.PRAC_SPECIALTY_DESC as PRAC_SPECIALTY_DESC,
 
     {{ dbt_utils.generate_surrogate_key(['PROVIDER_PHY_NAME','PRAC_SPECIALTY_CODE','PRAC_SPECIALTY_DESC']) }} AS CHECKSUM_HASH_KEY,
 
     'PREMIER' AS DATA_SOURCE_NAME,
-    PRAC_REF.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    PRAC_REF.SOURCE_LAST_MODIFIED_UTC AS LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
 FROM
     {{ source("helix_analytics_de_premier_proj_raw", "RAW_PREM_PRACTITIONER_REFERENCE") }} PRAC_REF

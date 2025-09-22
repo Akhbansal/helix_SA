@@ -12,7 +12,7 @@
     unique_key="dr_id",
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
-        source('helix_analytics_de_proj_raw_echo', 'RAW_ECHO_STFSTATU'),
+        source('helix_analytics_de_proj_raw_echo', 'RAW_STFSTATU'),
         this,
         var('batch_name'),
         model.original_file_path,
@@ -156,7 +156,7 @@ SELECT
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
 FROM
-    {{ source("helix_analytics_de_proj_raw_echo", "RAW_ECHO_STFSTATU") }} RAW_STFSTATU
+    {{ source("helix_analytics_de_proj_raw_echo", "RAW_STFSTATU") }} RAW_STFSTATU
     
 
 {% if is_incremental() %}

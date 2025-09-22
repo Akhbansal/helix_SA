@@ -36,12 +36,13 @@ SELECT
             FROM {{ this }}), 0
         ) + ROW_NUMBER() OVER (ORDER BY ADMIT_TYPE) AS STNDRD_ADMITSN_TYPE_REFERENCE_ID_SK,
     TYP_REF.DATA_SOURCE_NAME AS DATA_SOURCE_NAME,
+    TYP_REF.LAST_MODIFIED_DATE as LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
 FROM
    {{ ref('helix_stg_monthly_premier_stg_prem_stndrd_admsn_typ_ref') }} TYP_REF
 
 {% if is_incremental() %}
-
-    WHERE {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+    WHERE TYP_REF.LAST_MODIFIED_DATE > (select COALESCE(max(DIM_AHRQ_ADMIT_TYPE_REFERENCE.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+    AND {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 
 {% endif %}

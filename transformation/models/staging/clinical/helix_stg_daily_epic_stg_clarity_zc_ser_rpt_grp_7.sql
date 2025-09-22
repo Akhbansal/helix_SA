@@ -12,7 +12,7 @@
     unique_key='rpt_grp_seven',
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
-        source('helix_analytics_de_proj_raw', 'RAW_CLARITY_ZC_SER_RPT_GRP_7'),
+        source('helix_analytics_de_proj_raw', 'RAW_ZC_SER_RPT_GRP_7'),
         this,
         var('batch_name'),
         model.original_file_path,
@@ -45,9 +45,7 @@ SELECT
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
 FROM
-    {{ source("helix_analytics_de_proj_raw", "RAW_CLARITY_ZC_SER_RPT_GRP_7") }} RAW_CLARITY_ZC_SER_RPT_GRP_7
-    
-
+    {{ source("helix_analytics_de_proj_raw", "RAW_ZC_SER_RPT_GRP_7") }} RAW_CLARITY_ZC_SER_RPT_GRP_7
 {% if is_incremental() %}
     WHERE NOT EXISTS (SELECT 1 FROM {{this}} C WHERE lower(RAW_CLARITY_ZC_SER_RPT_GRP_7.rpt_grp_seven) = lower(C.rpt_grp_seven))
     AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}

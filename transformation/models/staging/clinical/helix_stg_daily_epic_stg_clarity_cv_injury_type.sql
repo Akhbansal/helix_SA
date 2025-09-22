@@ -12,7 +12,7 @@
     unique_key="INJURY_TYPE_CD",
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
-        source('helix_analytics_de_proj_raw_workers_comp', 'RAW_INJURY_TYPE'),
+        source('helix_analytics_de_proj_raw_workers_comp', 'RAW_WORKERS_COMP_DIM_INJURY_TYPE'),
         this,
         var('batch_name'),
         model.original_file_path,
@@ -35,14 +35,14 @@
 
         
 SELECT 
-    RAW_INJURY_TYPE.INJURY_TYPE_CD AS INJURY_TYPE_CD,
-    RAW_INJURY_TYPE.INJURY_TYPE_CD_DESC AS INJURY_TYPE_CD_DESC,
+    RAW_INJURY_TYPE.CODE AS INJURY_TYPE_CD,
+    RAW_INJURY_TYPE.INJURY_TYPE_DESCRIPTION AS INJURY_TYPE_CD_DESC,
     'EPIC' AS DATA_SOURCE_NAME,
 
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
 FROM
-    {{ source("helix_analytics_de_proj_raw_workers_comp", "RAW_INJURY_TYPE") }} RAW_INJURY_TYPE
+    {{ source("helix_analytics_de_proj_raw_workers_comp", "RAW_WORKERS_COMP_DIM_INJURY_TYPE") }} RAW_INJURY_TYPE
     
 
 {% if is_incremental() %}

@@ -12,7 +12,7 @@
     unique_key="GROUPER_CODE",
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
-        source('helix_analytics_de_proj_raw_internal_reporting', 'RAW_FF_FIN_GROUPER'),
+        source('helix_analytics_de_proj_cdw', 'FF_FIN_GROUPER'),
         this,
         var('batch_name'),
         model.original_file_path,
@@ -42,7 +42,7 @@ SELECT
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
 FROM
-    {{ source("helix_analytics_de_proj_raw_internal_reporting", "RAW_FF_FIN_GROUPER") }} RAW_FF_FIN_GROUPER
+    {{ source("helix_analytics_de_proj_cdw", "FF_FIN_GROUPER") }} RAW_FF_FIN_GROUPER
     
 
 {% if is_incremental() %}

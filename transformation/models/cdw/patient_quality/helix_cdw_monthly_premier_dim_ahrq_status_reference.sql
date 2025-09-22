@@ -44,7 +44,7 @@ FROM
 
 {% if is_incremental() %}
 
-    WHERE LAST_MODIFIED_DATE >= (select COALESCE(max(LAST_MODIFIED_DATE), '1900-01-01') 
+    WHERE LAST_MODIFIED_DATE >= (select COALESCE(max(DIM_AHRQ_STATUS_REFERENCE.LAST_MODIFIED_DATE), '1900-01-01') 
       from {{this}}) AND  {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 
 {% endif %}

@@ -84,7 +84,7 @@ FROM
 
 {% if is_incremental() %}
     WHERE RAW_IP_FLWSHT_MEAS.LAST_MODIFIED_DATE > (select COALESCE(max(STG_CLARITY_IP_FLWSHT_MEAS.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
-    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }} 
 {% endif %}
 
         

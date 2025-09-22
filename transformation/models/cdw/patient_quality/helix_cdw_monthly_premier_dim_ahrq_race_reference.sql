@@ -30,13 +30,15 @@
 
 SELECT
 RACE_REF.RACE AS RACE,
-RACE_REF.RACE_DESCRIPTION AS RACE_DESCRIPTION,
-RACE_REF.DATA_SOURCE_NAME AS DATA_SOURCE_NAME,
+RACE_REF.RACE_DESC AS RACE_DESCRIPTION,
 RACE_REF.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+RACE_REF.DATA_SOURCE_NAME AS DATA_SOURCE_NAME,
 
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
 FROM
     {{ ref('helix_stg_monthly_premier_stg_ahrq_race_reference') }} RACE_REF
+   
+
 
 {% if is_incremental() %}
     -- WHERE   STG_CORE_PATIENT_ELEMENT.MODIFIED_DATE > (select COALESCE(max(MODIFIED_DATE), '1900-01-01') from {{this}})  -- This may not be req , pl CHECK

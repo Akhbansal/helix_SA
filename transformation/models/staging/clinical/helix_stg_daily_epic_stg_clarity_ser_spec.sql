@@ -9,7 +9,7 @@
 {{ config(
     materialized='incremental',
     alias='STG_CLARITY_SER_SPEC',
-    unique_key='PROV_ID',
+    unique_key=['PROV_ID','LINE'],
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
         source('helix_analytics_de_proj_raw', 'RAW_CLARITY_SER_SPEC'),

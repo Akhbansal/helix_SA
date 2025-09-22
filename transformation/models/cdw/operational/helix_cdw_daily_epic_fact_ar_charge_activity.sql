@@ -6,7 +6,7 @@
 {{ config(
     materialized='incremental',
     alias='FACT_PRE_AR_CHARGE_ACTIVITY',
-    unique_key=['PRE_AR_CHARGE_ACTIVITY_KEY', 'NATIVE_TAR_ID', 'NATIVE_SOURCE_ID'],
+    unique_key=[ 'NATIVE_TAR_ID', 'NATIVE_SOURCE_ID'],
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
         source('helix_analytics_de_proj_raw', 'RAW_PRE_AR_CHG_HX'),

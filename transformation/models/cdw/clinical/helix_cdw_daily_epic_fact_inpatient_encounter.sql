@@ -99,9 +99,11 @@ select
 ,LAST_MODIFIED_DATE
 from
 --stg_pat_enc_hsp_1 starts
-{{ ref('helix_stg_daily_epic_stg_pat_enc_hsp_1') }}
+-- {{ ref('helix_stg_daily_epic_stg_pat_enc_hsp_1') }} STG_PAT_ENC_HSP_1
+{{ source("helix_analytics_de_proj_stg", "STG_PAT_ENC_HSP_1") }}
 --stg_pat_enc_hsp_1 ends
 ),
+
 CLARITY_ADT_TEMP as
 (select PAT_ENC_CSN_ID, PAT_ID,  min(seq_num_in_enc) seq_num_in_enc
 from {{ source("helix_analytics_de_proj_raw", "RAW_CLARITY_ADT") }}
@@ -288,7 +290,7 @@ from
 ),
 LookupInsurance_cleaned as (
 SELECT
-  NVL(NATIVE_INSURANCE_ID, 0) AS NativeInsuranceID,
+  NVL(NATIVE_INSURANCE_ID, '0') AS NativeInsuranceID,
   NVL(IPA_ID, 2) AS IPAID,
   NVL(NATIVE_IPA_ID, '0') AS NativeIPAID
 
@@ -304,7 +306,7 @@ from
 APRDRG_LOOKUP as (
 SELECT DISTINCT 
 to_char(drg.HSP_ACCOUNT_ID) as NATIVEACCTNUMID,
---drg.LINE,
+drg.LINE,
 drg.DRG_ID_TYPE_ID,
 drg.DRG_ID,
 drg.DRG_MPI_CODE as NativeDRGID, -- change??
@@ -356,7 +358,7 @@ inner join {{ source("helix_analytics_de_proj_raw", "RAW_V_ZZLOV_DRG_TYPES") }} 
 on drg.drg_id_type_id = drgt.drg_id_type_id
 inner join
 (
-SELECT --min(LINE) as Line, -- Not Needed anymore
+SELECT min(LINE) as Line, 
 drg.HSP_ACCOUNT_ID, max(drg.DRG_ID_TYPE_ID) DRG_ID_TYPE_ID -- MAX provided by Kathy
 from {{ source("helix_analytics_de_proj_raw", "RAW_HSP_ACCT_MULT_DRGS") }} drg
 inner join {{ source("helix_analytics_de_proj_raw", "RAW_CLARITY_DRG") }} lkdrg
@@ -370,9 +372,9 @@ group by drg.HSP_ACCOUNT_ID -- Added by Praneeth. Condition provided by Kathy
 ) x
 on drg.HSP_ACCOUNT_ID = x.HSP_ACCOUNT_ID
 and drg.drg_id_type_id = x.drg_id_type_id
---and drg.LINE = x.line
+and drg.LINE = x.line
 
-left join {{ source("helix_analytics_de_proj_cdw", "DIM_ILLNESS_SEVERITY") }} sev on  drg.DRG_PS = sev.ILLNESS_SEVERITY_ID
+left join {{ source("helix_analytics_de_proj_cdw", "DIM_ILLNESS_SEVERITY") }} sev on  drg.DRG_PS = sev.ILLNESS_SEVERITY_CODE
 
 left join {{ source("helix_analytics_de_proj_cdw", "DIM_MORTALITY_RISK") }} mor on  drg.DRG_ROM = mor.MORTALITY_RISK_ID 
 
@@ -467,7 +469,7 @@ lkdrg.DRG_NAME
 from {{ source("helix_analytics_de_proj_raw", "RAW_HSP_ACCT_MULT_DRGS") }} drg
 inner join {{ source("helix_analytics_de_proj_raw", "RAW_CLARITY_DRG") }} lkdrg
 on drg.drg_id = lkdrg.drg_id
-inner join {{ source("helix_analytics_de_proj_raw", "RAW_V_ZZLOV_DRG_TYPES") }} drgt
+LEFT join {{ source("helix_analytics_de_proj_raw", "RAW_V_ZZLOV_DRG_TYPES") }} drgt--todo this is inner join
 on drg.drg_id_type_id = drgt.drg_id_type_id
 INNER JOIN
 (
@@ -478,7 +480,8 @@ GROUP BY drg.HSP_ACCOUNT_ID
 ) x
 on   drg.HSP_ACCOUNT_ID = x.HSP_ACCOUNT_ID
 and drg.drg_id_type_id = x.drg_id_type_id
-WHERE (DRG.DRG_QLFR_C IS NULL OR DRG.DRG_QLFR_C = 2)  AND DRG.DRG_PS IS NULL AND DRG.DRG_MDC_VALUE IS NOT NULL  
+WHERE ( DRG.DRG_QLFR_C = 2)  AND DRG.DRG_PS IS NULL AND DRG.DRG_MDC_VALUE IS NOT NULL  
+--todo  DRG.DRG_QLFR_C IS NULL OR
 
 )
 ,
@@ -658,13 +661,14 @@ END as INPAT_ADM_NS_ID,
 NVL(TRIM(tt.INPATIENT_ENCOUNTER_TYPE_DESC), 'BLANK') AS INPATIENT_ENCOUNTER_TYPE_DESC,
 t.INPATIENT_ENCOUNTER_TYPE_ID,
 COALESCE(INPATIENT_ID_SK, 
-    (SELECT COALESCE(MAX(INPATIENT_ID_SK), 0) + 1 FROM fact_inpatient_encounter)
+    (SELECT COALESCE(MAX(INPATIENT_ID_SK), 0) + 1 FROM {{ source("helix_analytics_de_proj_cdw", "FACT_INPATIENT_ENCOUNTER") }})
 ) AS INPATIENTID,
 --CREATE A SEQUENCE based on logic in SEQUENCE EDW.SEQ_INPATIENTS (changed this)
 NVL(TRIM(j.IPA_DESCRIPTION), 'BLANK') AS IPA_DESC,
 i.IPAID,
 a.LOS,
-NVL(e11.MEDICARE_DRGS_ID,-1) as MEDICARE_DRGS_KEY,
+-- NVL(e11.MEDICARE_DRGS_ID,-1) as MEDICARE_DRGS_KEY,
+NULL as MEDICARE_DRGS_KEY,
 c1.MORTALITY_RISK_DESC,
 c1.DRG_ROM as MORTALITYRISKID,
 NULL as MOTHERMRN,
@@ -748,7 +752,7 @@ v1.NATIVEHBACCTTHIRDPLANID as NATIVETHIRDINSURANCEID,
 y.DRG_ID as NORMALIZEDDRGID, -- change?
 a.NativePatientID as PATIENT_ID,
 o.PROVIDER_TEAM_ID_SK,
-NVL(TRIM(o.PROV_TEAM_NAME), 'BLANK') AS PROVIDER_TEAM_DESC,
+NVL(TRIM(o.PROVIDER_TEAM_NAME), 'BLANK') AS PROVIDER_TEAM_DESC,
 NVL(TRIM(bb.REFERRAL_AGENCY_DESCRIPTION), 'BLANK') as REFERAL_AGENCY_DESC,
 bb.REFERRAL_AGENCY_ID_SK,
 CASE 
@@ -774,7 +778,7 @@ from
 EXPTRANS a
 LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "FACT_INPATIENT_ENCOUNTER") }} fact_inpatient_encounter
     ON a.NativeInpatientID = fact_inpatient_encounter.NATIVE_INPATIENT_ID
-LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_REFERRAL_AGENCY") }} b ON a.NativeReferralAgencyID = b.Epic_POS_ID
+LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_REFERRAL_AGENCY") }} b ON a.NativeReferralAgencyID = b.NATIVE_REFERRAL_AGENCY_ID
 LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_REFERRAL_AGENCY") }} bb ON 
   CASE 
     WHEN b.REFERRAL_AGENCY_ID_SK IS NOT NULL THEN b.REFERRAL_AGENCY_ID_SK
@@ -789,12 +793,13 @@ left join  {{ source("helix_analytics_de_proj_cdw", "DIM_EPIC_DISPOSITION") }} d
 left join {{ source("helix_analytics_de_proj_cdw", "DIM_DISPOSITION") }} e ON a.NativeDispositionID= e.NATIVE_DISPOSITION_ID
 left join XwalkEPICAdmitSource_cleaned f ON a.NativeAdmitSourceID = f.ADMIT_SOURCE_C
 left join {{ source("helix_analytics_de_proj_cdw", "DIM_ADMIT_SOURCE") }} g ON f.AdmitSourceID = g.ADMIT_SOURCE_ID 
-left join (select distinct XWALK_PROVIDERS_EPIC_ID,NATIVE_PROVIDER_ID from {{ source("helix_analytics_de_proj_cdw", "DIM_EPIC_PROVIDERS") }}) h 
-on a.NativeAdmitAttendID = h.Native_Provider_Id
-left join LookupInsurance_cleaned i on a.NativeInsuranceID = i.NativeInsuranceID 
+left join (select XWALK_PROVIDERS_EPIC_ID,NATIVE_PROVIDER_ID from ( select distinct NATIVE_PROVIDER_ID ,XWALK_PROVIDERS_EPIC_ID , LINE, ROW_NUMBER() OVER (PARTITION BY NATIVE_PROVIDER_ID ORDER BY line DESC) AS rn
+    from {{ source("helix_analytics_de_proj_cdw", "DIM_EPIC_PROVIDERS") }}) where rn=1) h
+on CAST(a.NativeAdmitAttendID as VARCHAR) = h.Native_Provider_Id
+left join  LookupInsurance_cleaned  i on a.NativeInsuranceID = i.NativeInsuranceID 
 left join {{ source("helix_analytics_de_proj_cdw", "DIM_IPA") }} j on i.IPAID = j.IPA_ID
 left join {{ source("helix_analytics_de_proj_cdw", "DIM_MORTALITY_RISK") }} jj on a.lkp_Correct_MortalityRiskID = jj.MORTALITY_RISK_ID 
-left join {{ source("helix_analytics_de_proj_cdw", "DIM_ILLNESS_SEVERITY") }} k on  a.lkp_Correct_IllnessSeverityID = k.ILLNESS_SEVERITY_ID 
+left join {{ source("helix_analytics_de_proj_cdw", "DIM_ILLNESS_SEVERITY") }} k on  CAST(a.lkp_Correct_IllnessSeverityID as varchar) = k.NATIVE_ILLNESS_SEVERITY_ID 
 
 LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_EPIC_ADMIT_REFERRAL_SOURCE") }} l ON a.i_Native_Admit_Source = l.NATIVE_ADMIT_REFERRAL_SOURCE_ID
 LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_ADMIT_REFERRAL_SOURCE") }} m ON
@@ -806,12 +811,12 @@ LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_ADMIT_REFERRAL_SOURCE") 
     END
   ) = m.ADMIT_REFERRAL_SOURCE_ID
 
-left join {{ source("helix_analytics_de_proj_cdw", "DIM_PROV_TEAM") }} n on  a.NATIVE_PROV_TEAM_ID = n.NATIVE_PROV_TEAM_ID
+left join {{ source("helix_analytics_de_proj_cdw", "DIM_PROV_TEAM") }} n on  a.NATIVE_PROV_TEAM_ID = n.NATIVE_PROVIDER_TEAM_ID
 left join {{ source("helix_analytics_de_proj_cdw", "DIM_PROV_TEAM") }} o on  CASE 
     WHEN n.PROVIDER_TEAM_ID_SK IS NULL AND a.NATIVE_PROV_TEAM_ID IS NULL THEN -1
     ELSE 0
 END= o.PROVIDER_TEAM_ID_SK 
-LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_REFERRAL_AGENCY") }} p ON a.NativeDischReferralAgencyID = p.Epic_POS_ID
+LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_REFERRAL_AGENCY") }} p ON a.NativeDischReferralAgencyID = p.NATIVE_REFERRAL_AGENCY_ID
 LEFT JOIN {{ source("helix_analytics_de_proj_cdw", "DIM_REFERRAL_AGENCY") }} pp ON
   (
     CASE
@@ -838,15 +843,15 @@ left join {{ source("helix_analytics_de_proj_cdw", "DIM_DEPARTMENT") }} u on  a.
 left join {{ source("helix_analytics_de_proj_cdw", "DIM_DEPARTMENT") }} v on  a.NativeDischNSID = v.NATIVE_DEPARTMENT_ID 
 
 left join {{ source("helix_analytics_de_proj_cdw", "DIM_HB_ACCTHAR") }} v1 on  a.NativeAcctNumID = v1.NATIVEHBHARACCTID 
-left join {{ source("helix_analytics_de_proj_cdw", "DIM_FACILITY") }} w on  a.NativeFacilityID = w.Native_Epic_Id 
+left join {{ source("helix_analytics_de_proj_cdw", "DIM_FACILITY") }} w on  a.NativeFacilityID = w.NATIVE_FACILITY_ID 
 left join {{ source("helix_analytics_de_proj_cdw", "DIM_EPIC_SERVICE") }} x on  a.NativeServiceID = x.HOSP_SERV 
 left join {{ source("helix_analytics_de_proj_cdw", "DIM_DRG") }} y on  a.NativeDrgID = y.NATIVE_DRG_ID
 left join APRDRG_LOOKUP_2 on APRDRG_LOOKUP_2.NATIVEAPRDRGID = y.NATIVE_DRG_ID
 left join {{ source("helix_analytics_de_proj_cdw", "DIM_DEPARTMENT") }} z on  a.InpatADT_DEPARTMENT_ID = z.NATIVE_DEPARTMENT_ID 
 left join {{ source("helix_analytics_de_proj_raw", "RAW_COVERAGE" ) }} a1 on  a.i_coverage_id = a1.COVERAGE_ID 
-left join {{ source("helix_analytics_de_proj_cdw", "DIM_FACILITY") }} b1 on  a.InpatADT_REV_LOC_ID = b1.Native_Epic_Id 
-left join APRDRG_LOOKUP c1 on a.NATIVEACCTNUMID = c1.NativeAcctNumID
-left join BILL_DRG_LOOKUP d1 on a.NATIVEACCTNUMID = d1.NativeAcctNumID 
+left join {{ source("helix_analytics_de_proj_cdw", "DIM_FACILITY") }} b1 on  a.InpatADT_REV_LOC_ID = b1.NATIVE_FACILITY_ID 
+left join APRDRG_LOOKUP c1 on CAST(a.NATIVEACCTNUMID as varchar)= c1.NativeAcctNumID
+left join BILL_DRG_LOOKUP d1 on CAST(a.NATIVEACCTNUMID as varchar)= d1.NativeAcctNumID 
 left join MSDRG_LOOKUP e1 on  a.NATIVEACCTNUMID= e1.NATIVEACCTNUMID --and (a.InpatientID IS NOT NULL OR e1.NativeDRGID IS NOT NULL) ADD THIS FILETR ONCE INPATIENT IS FIGURED OUT
 left join {{ source("helix_analytics_de_proj_cdw", "DIM_MEDICARE_DRG") }} e11 on e11.DRG = e1.NativeDRGID AND e11.MEDICARE_START_DATE <= a.DISCHARGED AND e11.MEDICARE_END_DATE >= a.DISCHARGED
 
@@ -1015,12 +1020,13 @@ SELECT
     NULL AS ENCOUNTER_ID,
     'EPIC' AS DATA_SOURCE_NAME,
     LAST_MODIFIED_DATE,
+    NULL as ADMITTED,
+    NULL as CHAMFLAG,
  
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }} 
 FROM lookups
 
 
 {% if is_incremental() %}
-    --WHERE lookups.LAST_MODIFIED_DATE > (select COALESCE(max(FACT_INPATIENT_ENCOUNTER.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
     WHERE {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 {% endif %}

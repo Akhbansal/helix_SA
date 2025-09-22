@@ -12,7 +12,7 @@
     unique_key="fac_cd",
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
-        source('helix_analytics_de_proj_raw_echo', 'RAW_ECHO_FACILITY'),
+        source('helix_analytics_de_proj_raw_echo', 'RAW_FACILITY'),
         this,
         var('batch_name'),
         model.original_file_path,
@@ -284,7 +284,7 @@ SELECT
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
 FROM
-    {{ source("helix_analytics_de_proj_raw_echo", "RAW_ECHO_FACILITY") }} RAW_FACILITY
+    {{ source("helix_analytics_de_proj_raw_echo", "RAW_FACILITY") }} RAW_FACILITY
     
 
 {% if is_incremental() %}

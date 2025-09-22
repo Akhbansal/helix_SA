@@ -58,6 +58,8 @@ with union_query as (
     AMBSURG_CPT4_ID AS ENCOUNTER_CPT4_ID ,
     AMBSURG_ID AS ENCOUNTER_ID ,
 	DATA_SOURCE_NAME ,
+    'INCREMENTAL' as OPERATION_TYPE,
+     current_timestamp as OPERATION_TIMESTAMP, 
 	LAST_MODIFIED_DATE 
 
      from {{ ref("helix_stg_daily_epic_stg_clarity_ambsurg_cpt4") }}
@@ -88,6 +90,8 @@ with union_query as (
     ER_VISIT_CPT4_ID AS ENCOUNTER_CPT4_ID ,
     ER_VISIT_ID AS ENCOUNTER_ID ,
 	DATA_SOURCE_NAME ,
+    'INCREMENTAL' as OPERATION_TYPE,
+     current_timestamp as OPERATION_TIMESTAMP, 
 	LAST_MODIFIED_DATE  
 
      from {{ ref("helix_stg_daily_epic_stg_clarity_ervisits_cpt4") }}
@@ -118,6 +122,8 @@ with union_query as (
     OP_VISIT_CPT4_ID AS ENCOUNTER_CPT4_ID ,
     OP_VISIT_ID AS ENCOUNTER_ID ,
 	DATA_SOURCE_NAME ,
+    'INCREMENTAL' as OPERATION_TYPE,
+     current_timestamp as OPERATION_TIMESTAMP, 
 	LAST_MODIFIED_DATE 
 
      from {{ ref("helix_stg_daily_epic_stg_clarity_opvisits_cpt4") }}
@@ -149,6 +155,8 @@ with union_query as (
     INPATIENT_CPT4_ID AS ENCOUNTER_CPT4_ID ,
     INPATIENT_ID AS ENCOUNTER_ID ,
 	DATA_SOURCE_NAME ,
+    'INCREMENTAL' as OPERATION_TYPE,
+     current_timestamp as OPERATION_TIMESTAMP, 
 	LAST_MODIFIED_DATE 
      
      from {{ ref("helix_stg_daily_epic_stg_clarity_inpatient_cpt4") }}
@@ -162,8 +170,10 @@ select *,
 
 	 
 {% if is_incremental() %}
-    WHERE union_query.LAST_MODIFIED_DATE > (select 
-            COALESCE(max(FACT_ENCOUNTER_CPT4.LAST_MODIFIED_DATE), '1900-01-01') 
-            from {{this}})
-    AND {{ get_restartability_code(var('batch_name'),var('job_name')) }}
-{% endif %}	         
+  WHERE coalesce(union_query.LAST_MODIFIED_DATE, to_timestamp('1900-01-01'))
+      > (
+        select coalesce(max(LAST_MODIFIED_DATE), to_timestamp('1900-01-01'))
+        from {{ this }}
+      )
+{% endif %}
+       

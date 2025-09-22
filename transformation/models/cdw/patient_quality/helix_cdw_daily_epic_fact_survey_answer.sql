@@ -9,7 +9,7 @@
 {{ config(
     materialized='incremental',
     alias='FACT_SURVEY_ANSWER',
-    unique_key='SURVEY_ANSWER_ID',
+    unique_key='',
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
         source('helix_analytics_de_proj_stg', 'STG_CLARITY_SURVEY_ANSWER'),
@@ -17,7 +17,7 @@
         var('batch_name'),
         model.original_file_path,
         var('where_clause_source_col_name')
-    )}}","{{ set_query_tagging() }}"],
+    )}}","TRUNCATE TABLE {{this}}","{{ set_query_tagging() }}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
     "{{update_post_data_load_task_run_stats(
@@ -58,8 +58,7 @@ FROM
     {{ ref("helix_stg_daily_epic_stg_clarity_survey_answer") }} STG_CLARITY_SURVEY_ANSWER
 
 {% if is_incremental() %}
-    WHERE STG_CLARITY_SURVEY_ANSWER.LAST_MODIFIED_DATE > (select COALESCE(max(FACT_SURVEY_ANSWER.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
-    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+    WHERE  {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 {% endif %}
 
         

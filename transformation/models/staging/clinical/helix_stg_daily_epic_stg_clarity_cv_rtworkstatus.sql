@@ -12,7 +12,7 @@
     unique_key=['CNRLINK','WORKSTATUSID'],
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
-        source('helix_analytics_de_proj_raw_workers_comp', 'RAW_CV_RTWWORKSTATUS'),
+        source('helix_analytics_de_proj_raw_workers_comp', 'RAW_WORKERS_COMP_FOJP_MONTEFIORE_RTWWORKSTATUS'),
         this,
         var('batch_name'),
         model.original_file_path,
@@ -50,7 +50,7 @@ SELECT
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
 FROM
-    {{ source("helix_analytics_de_proj_raw_workers_comp", "RAW_CV_RTWWORKSTATUS") }} RAW_CV_RTWWORKSTATUS
+    {{ source("helix_analytics_de_proj_raw_workers_comp", "RAW_WORKERS_COMP_FOJP_MONTEFIORE_RTWWORKSTATUS") }} RAW_CV_RTWWORKSTATUS
     
 
 {% if is_incremental() %}

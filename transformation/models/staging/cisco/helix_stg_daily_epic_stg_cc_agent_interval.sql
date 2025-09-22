@@ -12,7 +12,7 @@ pre_hook=["{{ get_materialization() }}",
     this,
     var('batch_name'),
     model.original_file_path,
-    var('where_clause_source_col_name')
+    ''
     )}}","{{ set_query_tagging() }}", "TRUNCATE TABLE {{ this }}"],
 post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
@@ -61,13 +61,13 @@ SELECT
     RAW_T_AGENT_INTERVAL.ROUTERQUEUECALLS AS ROUTERQUEUECALLS,
     RAW_T_AGENT_INTERVAL.TALKOTHERTIME AS TALKOTHERTIME,
     'CISCO' AS DATA_SOURCE_NAME,
-    RAW_T_AGENT_INTERVAL.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    RAW_T_AGENT_INTERVAL.DATETIME AS LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
 FROM
 {{ source("helix_analytics_de_proj_raw_cisco", "RAW_T_AGENT_INTERVAL") }} RAW_T_AGENT_INTERVAL
 
 {% if is_incremental() %}
-WHERE RAW_T_AGENT_INTERVAL.LAST_MODIFIED_DATE > (select COALESCE(max(STG_CC_AGENT_INTERVAL.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
-AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+--WHERE RAW_T_AGENT_INTERVAL.LAST_MODIFIED_DATE > (select COALESCE(max(STG_CC_AGENT_INTERVAL.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
+WHERE   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 {% endif %}
  

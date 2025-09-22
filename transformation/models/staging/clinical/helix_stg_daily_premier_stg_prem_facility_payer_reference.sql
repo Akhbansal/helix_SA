@@ -10,14 +10,15 @@
 {{ config(
     materialized='incremental',
     alias='STG_PREM_FACILITY_PAYER_REFERENCE',
+     unique_key=[],
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
         source('helix_analytics_de_premier_proj_raw', 'RAW_PREM_FACILITY_PAYER_REFERENCE'),
         this,
         var('batch_name'),
         model.original_file_path,
-        var('where_clause_source_col_name')
-    )}}","{{ set_query_tagging() }}"],
+        ''
+    )}}", "truncate table  IF EXISTS {{this}} ","{{ set_query_tagging() }}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
     "{{update_post_data_load_task_run_stats(
@@ -38,14 +39,14 @@ RAW_PFPR.FACILITY_PAYOR_CODE,
 RAW_PFPR.FACILITY_PAYOR_DESC,
 RAW_PFPR.STD_PAYER_CODE,
 RAW_PFPR.STD_PAYER_DESC,
-RAW_PFPR.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+RAW_PFPR.SOURCE_LAST_MODIFIED_UTC AS LAST_MODIFIED_DATE,
+'PREMIER' AS DATA_SOURCE_NAME,
 {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
 FROM
     {{ source("helix_analytics_de_premier_proj_raw", "RAW_PREM_FACILITY_PAYER_REFERENCE") }} RAW_PFPR
     
 {% if is_incremental() %}
-    WHERE RAW_PFPR.LAST_MODIFIED_DATE > (select COALESCE(max(LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
-    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+    WHERE   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
 {% endif %}
 
         

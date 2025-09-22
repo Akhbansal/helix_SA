@@ -269,6 +269,7 @@ select
     CHARGE_LINE_BILLING_SYSTEM_ID ,
     NATIVE_CHG_LINE_BILL_SYSTEM_ID ,
     NATIVE_TRANSACTION_ID ,
+    'BILLING_HB' as DIAGNOSIS_SOURCE,
 	'EPIC' AS DATA_SOURCE_NAME,
 	LAST_MODIFIED_DATE,
 	{{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}

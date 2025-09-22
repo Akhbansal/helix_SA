@@ -16,7 +16,7 @@
         this,
         var('batch_name'),
         model.original_file_path,
-        var('where_clause_source_col_name')
+      ''
     )}}","{{ set_query_tagging() }}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
@@ -34,7 +34,10 @@
 
         
 SELECT 
-    (SELECT CASE WHEN MAX(CC_CALLS_KEY)=NULL THEN 1 ELSE MAX(CC_CALLS_KEY)+1 END AS CC_CALLS_KEY FROM {{this}}) AS CC_CALLS_KEY,
+    COALESCE(
+            (SELECT MAX(CC_CALLS_KEY) 
+            FROM {{ source('helix_analytics_de_proj_stg','STG_CISCO_CALL_CENTER_CALLS')}}), 0
+        ) + ROW_NUMBER() OVER (ORDER BY RAW_T_TERMINATION_CALL_DETAIL.CALLGUID) AS CC_CALLS_KEY,
     COALESCE(STG_CISCO_CALL_CENTER_AGENT.AGENT_ID_SK, -1) AS AGENT_KEY,
     COALESCE(STG_CISCO_CALL_CENTER_QUEUE.QUEUE_ID_SK, -1) AS QUEUE_KEY,
     NULL AS NPS_GROUP_KEY,
@@ -119,32 +122,31 @@ SELECT
         lkp_inbound.CALL_DURABLE_KEY,
         lkp_outbound.CALL_DURABLE_KEY
     ) AS CALL_DURABLE_KEY,
-    'EPIC' AS DATA_SOURCE_NAME,
-    RAW_T_TERMINATION_CALL_DETAIL.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    'CISCO' AS DATA_SOURCE_NAME,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
 FROM
     {{ source('helix_analytics_de_proj_raw_cisco', 'RAW_T_TERMINATION_CALL_DETAIL') }} RAW_T_TERMINATION_CALL_DETAIL
-    LEFT JOIN {{ ref('helix_stg_daily_epic_stg_cisco_call_center_agent') }} STG_CISCO_CALL_CENTER_AGENT 
+    LEFT JOIN {{ source('helix_analytics_de_proj_stg','STG_CISCO_CALL_CENTER_AGENT') }} STG_CISCO_CALL_CENTER_AGENT 
 	ON STG_CISCO_CALL_CENTER_AGENT.CISCO_SKILL_TARGET_ID = RAW_T_TERMINATION_CALL_DETAIL.AGENTSKILLTARGETID
-	LEFT JOIN {{ ref('helix_stg_daily_epic_stg_cisco_call_center_queue') }} STG_CISCO_CALL_CENTER_QUEUE 
-	ON STG_CISCO_CALL_CENTER_QUEUE.CALL_TYPE_ID = RAW_T_TERMINATION_CALL_DETAIL.CALLTYPEID
-	LEFT JOIN {{ ref('helix_cdw_daily_epic_dim_date') }} DIM_DATE 
-	ON DIM_DATE.ACTUAL_DATE = RAW_T_TERMINATION_CALL_DETAIL.DATETIME
+	LEFT JOIN {{ source('helix_analytics_de_proj_stg','STG_CISCO_CALL_CENTER_QUEUE') }} STG_CISCO_CALL_CENTER_QUEUE 
+	ON STG_CISCO_CALL_CENTER_QUEUE.CALL_TYPE = TO_VARCHAR(RAW_T_TERMINATION_CALL_DETAIL.CALLTYPEID)
+	LEFT JOIN {{ source('helix_analytics_de_proj_cdw','DIM_DATE') }} DIM_DATE 
+	ON DIM_DATE.ACTUAL_DATE = RAW_T_TERMINATION_CALL_DETAIL.DATETIME::DATE
 	LEFT JOIN {{ source('helix_analytics_de_proj_cdw','DIM_TIME_OF_DAY') }} DIM_TIME_OF_DAY 
 	ON DIM_TIME_OF_DAY.HOUR_NUMBER = DATE_PART('HOUR', TO_TIMESTAMP(RAW_T_TERMINATION_CALL_DETAIL.DATETIME ))
     AND DIM_TIME_OF_DAY.MINUTE_NUMBER = DATE_PART('MINUTE', TO_TIMESTAMP(RAW_T_TERMINATION_CALL_DETAIL.DATETIME))
-    LEFT JOIN {{ ref('helix_stg_daily_epic_stg_cisco_call_center_key') }} AS lkp_inbound
+    LEFT JOIN {{ source('helix_analytics_de_proj_stg','STG_CISCO_CALL_CENTER_KEY') }} AS lkp_inbound
     ON lkp_inbound.ROUTER_CALL_KEY = RAW_T_TERMINATION_CALL_DETAIL.ROUTERCALLKEY
     AND lkp_inbound.ROUTER_CALL_KEY_DAY = RAW_T_TERMINATION_CALL_DETAIL.ROUTERCALLKEYDAY
-    LEFT JOIN {{ ref('helix_stg_daily_epic_stg_cisco_call_center_key') }} AS lkp_outbound
+    LEFT JOIN {{ source('helix_analytics_de_proj_stg','STG_CISCO_CALL_CENTER_KEY') }} AS lkp_outbound
     ON lkp_outbound.ROUTER_CALL_KEY = RAW_T_TERMINATION_CALL_DETAIL.ROUTERCALLKEY
     AND lkp_outbound.ROUTER_CALL_KEY_DAY = RAW_T_TERMINATION_CALL_DETAIL.ROUTERCALLKEYDAY
     AND lkp_outbound.RECOVERYKEY = RAW_T_TERMINATION_CALL_DETAIL.RECOVERYKEY
 
 {% if is_incremental() %}
-    AND RAW_T_TERMINATION_CALL_DETAIL.LAST_MODIFIED_DATE > (select COALESCE(max(STG_CISCO_CALL_CENTER_CALLS.LAST_MODIFIED_DATE), '1900-01-01') from {{this}})
-    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }}
+    WHERE RAW_T_TERMINATION_CALL_DETAIL.DATETIME > (select COALESCE(max(STG_CISCO_CALL_CENTER_CALLS.DATE_TIME), '1900-01-01') from {{this}}) 
+    AND   {{ get_restartability_code(var('batch_name'),var('job_name')) }} 
 {% endif %}
 
         

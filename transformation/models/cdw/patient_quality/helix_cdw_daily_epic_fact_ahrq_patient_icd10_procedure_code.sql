@@ -9,7 +9,7 @@
 {{ config(
     materialized='incremental',
     alias='FACT_AHRQ_PATIENT_ICD10_PROCEDURE_CODE',
-    unique_key='ICD10_PROCEDURE_CODE_ASSIGNMENT_ID_SK',
+    unique_key='',
     pre_hook=["{{ get_materialization() }}",
 		"{{update_pre_data_load_task_run_stats(
 			source('helix_analytics_de_proj_stg', 'STG_AHRQ_PATIENT_ICD10_PROCEDURE_CODE'),
@@ -17,11 +17,14 @@
 			var('batch_name'),
 			model.original_file_path,
 			''
-		)}}","{{ set_query_tagging() }}",
-         "DELETE from {{this}} WHERE DISCHARGE_DATE >= ( select MIN(DISCHARGE_DATE) AS MIN_DISCH_DT_DEL
-        FROM  {{ ref('helix_stg_monthly_premier_stg_core_patient_element') }}  )
-        AND DISCHARGE_DATE <= (select LAST_DAY(MAX(DISCHARGE_DATE)) AS MAX_DISCH_DT_DEL 
-        FROM  {{ ref('helix_stg_monthly_premier_stg_core_patient_element') }}  )"],
+		)}}",
+         " DELETE from {{this}} 
+        where 
+        discharge_date >= (select MIN(DISCHARGE_DATE) AS MIN_DISCH_DT_DEL
+        FROM  {{ source('helix_analytics_de_proj_stg', 'STG_AHRQ_PATIENT_ICD10_PROCEDURE_CODE') }}  )
+        AND
+        discharge_date <= (select LAST_DAY(MAX(DISCHARGE_DATE)) AS MAX_DISCH_DT_DEL 
+        FROM  {{ source('helix_analytics_de_proj_stg', 'STG_AHRQ_PATIENT_ICD10_PROCEDURE_CODE') }}  ) ","{{ set_query_tagging() }}"],
     post_hook=[
     "{{ update_last_updated_timestamp(this,model.original_file_path) }}",
     "{{update_post_data_load_task_run_stats(
@@ -53,7 +56,7 @@ SELECT
     STG_AHRQ_PATIENT_ICD10_PROCEDURE_CODE.ICD_PROC_DAY_NUM AS ICD_PROCEDURE_DAY_NUMBER,
     STG_AHRQ_PATIENT_ICD10_PROCEDURE_CODE.FACILITY_PROC_PRAC_CODE AS FACILITY_PROCEDURE_PRACTICE_CODE,
     STG_AHRQ_PATIENT_ICD10_PROCEDURE_CODE.ICD_PROC_DATE AS ICD_PROCEDURE_DATE,
-    'EPIC' AS DATA_SOURCE_NAME,
+    'PREMIER' AS DATA_SOURCE_NAME,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     
 FROM

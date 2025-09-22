@@ -62,7 +62,8 @@ with union_query as (
 		NATIVE_TRANSACTION_ID ,
 		NATIVE_TRANS_DX_ID ,
 		DATA_SOURCE_NAME ,
-		LAST_MODIFIED_DATE
+		LAST_MODIFIED_DATE,
+        '' as DIAGNOSIS_SOURCE
 
      from {{ ref('helix_stg_daily_epic_stg_clarity_opvisits_icd10dx_diag') }}
 
@@ -96,7 +97,8 @@ with union_query as (
 		NATIVE_TRANSACTION_ID ,
 		NATIVE_TRANS_DX_ID ,
 		DATA_SOURCE_NAME ,
-		LAST_MODIFIED_DATE
+		LAST_MODIFIED_DATE,
+        'BILLING_HB' as DIAGNOSIS_SOURCE
 
      from {{ ref("helix_stg_daily_epic_stg_clarity_opvisits_icd10dx_hb") }}
 	 
@@ -130,7 +132,8 @@ with union_query as (
 		NATIVE_TRANSACTION_ID ,
 		NATIVE_TRANS_DX_ID ,
 		DATA_SOURCE_NAME ,
-		LAST_MODIFIED_DATE
+		LAST_MODIFIED_DATE,
+        'BILLING_PB' as DIAGNOSIS_SOURCE
 
      from {{ ref("helix_stg_daily_epic_stg_clarity_opvisits_icd10dx_pb") }}
 	 
@@ -164,7 +167,8 @@ with union_query as (
 		NATIVE_TRANSACTION_ID ,
 		NATIVE_TRANS_DX_ID ,
 		DATA_SOURCE_NAME ,
-		LAST_MODIFIED_DATE
+		LAST_MODIFIED_DATE,
+        '' as DIAGNOSIS_SOURCE
 
      from {{ ref("helix_stg_daily_epic_stg_clarity_opvisits_icd10dx_enc") }}
 	 

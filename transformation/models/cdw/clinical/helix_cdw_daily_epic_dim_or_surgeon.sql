@@ -9,7 +9,7 @@
 {{ config(
     materialized='incremental',
     alias='DIM_OR_SURGEON',
-    unique_key=['NATIVE_OR_SURGEON_ID', 'DATA_SOURCE_NAME', 'OR_SURGEON_SRVC'],
+    unique_key=['NATIVE_OR_SURGEON_ID', 'DATA_SOURCE_NAME', 'OR_SERVICE_ID'],
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
         source('helix_analytics_de_proj_stg', 'STG_CLARITY_SER'),

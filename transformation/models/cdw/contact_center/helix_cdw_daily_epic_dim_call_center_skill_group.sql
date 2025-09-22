@@ -9,7 +9,7 @@
 {{ config(
     materialized='incremental',
     alias='DIM_CALL_CENTER_SKILL_GROUP',
-    unique_key=['NATIVE_SKILL_GROUP_ID', 'DESCRIPTION_SK'],
+    unique_key='NATIVE_SKILL_GROUP_ID',
     pre_hook=["{{ get_materialization() }}",
     "{{update_pre_data_load_task_run_stats(
         source('helix_analytics_de_proj_stg', 'STG_CISCO_CALL_CENTER_SKILL_GROUP'),
@@ -34,11 +34,15 @@
 
         
 SELECT 
-    (SELECT CASE WHEN MAX(SKILL_GROUP_ID_SK)=NULL THEN 1 ELSE MAX(SKILL_GROUP_ID_SK)+1 END AS SKILL_GROUP_ID_SK FROM {{this}}) AS SKILL_GROUP_ID_SK,
+    COALESCE(
+            (SELECT MAX(SKILL_GROUP_ID_SK) 
+            FROM {{ this }}), 0
+        ) + ROW_NUMBER() OVER (ORDER BY STG_CISCO_CALL_CENTER_SKILL_GROUP.PERIPHERAL_NAME) AS SKILL_GROUP_ID_SK,
+
     STG_CISCO_CALL_CENTER_SKILL_GROUP.PERIPHERAL_NAME AS SKILL_GROUP_NAME,
     STG_CISCO_CALL_CENTER_SKILL_GROUP.CISCO_SKILL_TARGET_ID AS NATIVE_SKILL_GROUP_ID,
     STG_CISCO_CALL_CENTER_SKILL_GROUP.DESCRIPTION AS DESCRIPTION_SK,
-    'EPIC' AS DATA_SOURCE_NAME,
+    'CISCO' AS DATA_SOURCE_NAME,
     STG_CISCO_CALL_CENTER_SKILL_GROUP.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
     

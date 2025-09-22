@@ -1,7 +1,7 @@
--- delete before load
+
 {{ log("Task Name..... :"~model.original_file_path, info=True) }}
 {{ log("Target table name..... :"~this, info=True) }}
-
+ 
 {{ config(
     materialized='incremental',
     alias='DIM_AHRQ_PRACTITIONER_REFERENCE',
@@ -12,7 +12,7 @@
         this,
         var('batch_name'),
         model.original_file_path,
-        var('where_clause_source_col_name')
+        ''
     )}}", "{{ set_query_tagging() }}"
         ],
     post_hook=[
@@ -23,29 +23,56 @@
         model.original_file_path,
         'COMPLETED',
         'NA',
-        var('where_clause_source_col_name')
+        ''
     )}}"
     ]
 )}}
-
-SELECT
-    PRAC_REF.PROVIDER_NUMBER  as PROVIDER_NUMBER,
-    PRAC_REF.PROVIDER_PHY_CODE as PROVIDER_PHY_CODE,
-    PRAC_REF.PROVIDER_PHY_NAME as PROVIDER_PHY_NAME,
-    PRAC_REF.PRAC_SPECIALTY_CODE as PRAC_SPECIALTY_CODE,
-    PRAC_REF.PRAC_SPECIALTY_DESC as PRAC_SPECIALTY_DESCRIPTION,
-
-    (SELECT CASE WHEN MAX(PRACTITIONER_REF_ID_SK) IS NULL THEN 1 ELSE MAX(PRACTITIONER_REF_ID_SK)+1 END AS PRACTITIONER_REF_ID_SK FROM {{this}}) AS PRACTITIONER_REF_ID_SK,
-    PRAC_REF.CHECKSUM_HASH_KEY AS CHECKSUM_HASH_KEY,
-    PRAC_REF.DATA_SOURCE_NAME AS DATA_SOURCE_NAME,
-    PRAC_REF.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
-
+ 
+-- Build a source CTE that produces the generated CHECKSUM_HASH_KEY so we can reuse it in the incremental filter
+with source_cte as (
+    select
+        PRAC_REF.PROVIDER_NUMBER  as PROVIDER_NUMBER,
+        PRAC_REF.PROVIDER_PHY_CODE as PROVIDER_PHY_CODE,
+        PRAC_REF.PROVIDER_PHY_NAME as PROVIDER_PHY_NAME,
+        PRAC_REF.PRAC_SPECIALTY_CODE as PRAC_SPECIALTY_CODE,
+        PRAC_REF.PRAC_SPECIALTY_DESC as PRAC_SPECIALTY_DESCRIPTION,
+        -- generated checksum/hashing key (canonical column name)
+        {{ dbt_utils.generate_surrogate_key(['PROVIDER_PHY_NAME','PRAC_SPECIALTY_CODE']) }} as CHECKSUM_HASH_KEY,
+        PRAC_REF.DATA_SOURCE_NAME AS DATA_SOURCE_NAME,
+        PRAC_REF.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE
+    from {{ ref('helix_stg_monthly_premier_stg_prem_practitioner_ref') }} PRAC_REF
+),
+ 
+max_sk as (
+    select coalesce(max(PRACTITIONER_REF_ID_SK), 0) as max_sk from {{ this }}
+)
+ 
+select
+    s.PROVIDER_NUMBER,
+    s.PROVIDER_PHY_CODE,
+    s.PROVIDER_PHY_NAME,
+    s.PRAC_SPECIALTY_CODE,
+    s.PRAC_SPECIALTY_DESCRIPTION,
+ 
+    -- start surrogate from max existing (0 when empty) + row_number
+    (select max_sk from max_sk)
+      + ROW_NUMBER() OVER (ORDER BY s.PROVIDER_NUMBER, s.PROVIDER_PHY_CODE) AS PRACTITIONER_REF_ID_SK,
+ 
+    -- expose generated checksum with canonical name for incremental logic
+    s.CHECKSUM_HASH_KEY,
+ 
+    s.DATA_SOURCE_NAME,
+    s.LAST_MODIFIED_DATE,
+ 
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
-FROM
-   {{ ref('helix_stg_monthly_premier_stg_prem_practitioner_ref') }} PRAC_REF
-
+from source_cte s
+ 
 {% if is_incremental() %}
-
     WHERE {{ get_restartability_code(var('batch_name'),var('job_name')) }}
-    AND NOT EXISTS (SELCT 1 FROM {{this}} C WHERE C.CHECKSUM_HASH_KEY = PRAC_REF.CHECKSUM_HASH_KEY)
+      AND NOT EXISTS (
+          select 1
+          from {{ this }} c
+          where c.CHECKSUM_HASH_KEY = s.CHECKSUM_HASH_KEY
+      )
 {% endif %}
+ 

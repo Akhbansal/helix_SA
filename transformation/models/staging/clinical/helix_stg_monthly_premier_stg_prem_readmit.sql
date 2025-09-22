@@ -47,7 +47,7 @@ SELECT
    -- {{ dbt_utils.generate_surrogate_key(['PROVIDER_PHY_NAME','PRAC_SPECIALTY_CODE','PRAC_SPECIALTY_DESC']) }} AS CHECKSUM_HASH_KEY,
 
     'PREMIER' AS DATA_SOURCE_NAME,
-    prem_readmit.LAST_MODIFIED_DATE AS LAST_MODIFIED_DATE,
+    SOURCE_LAST_MODIFIED_UTC AS LAST_MODIFIED_DATE,
     {{ get_ts_usr_acname(var('batch_name'),var('job_name')) }}
 FROM
     {{ source("helix_analytics_de_premier_proj_raw", "RAW_PREM_READMIT") }} prem_readmit
